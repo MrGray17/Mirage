@@ -40,6 +40,12 @@ func runAutomationEntrypointContext(ctx context.Context, args []string, stdout, 
 	}
 	return runAutomationEntrypoint(args, stdout, stderr)
 }
+func runMCPProposalContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return runEntrypointWithStdin(args, stdin, stdout, stderr)
+}
 
 func runEntrypointWithStdin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if !requiresLinuxBackend(args) {
@@ -61,6 +67,13 @@ func runEntrypointWithStdin(args []string, stdin io.Reader, stdout, stderr io.Wr
 			return err
 		}
 		return invokeWSL(config, append([]string{"edit"}, backendArgs...), stdin, stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "propose" {
+		backendArgs, err := prepareWindowsProposalArguments(config, args[1:])
+		if err != nil {
+			return err
+		}
+		return invokeWSL(config, append([]string{"propose"}, backendArgs...), stdin, stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "lab" {
 		backendArgs, err := prepareWindowsLabArguments(config, args[1:])
@@ -104,12 +117,34 @@ func prepareWindowsLabArguments(config wsl.Config, args []string) ([]string, err
 	return rewritten, nil
 }
 
+func prepareWindowsProposalArguments(config wsl.Config, args []string) ([]string, error) {
+	if len(args) == 0 {
+		current, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		translated, err := translateEditWorkspace(config, current)
+		if err != nil {
+			return nil, err
+		}
+		return []string{"--workspace", translated}, nil
+	}
+	if len(args) != 2 || args[0] != "--workspace" {
+		return nil, errors.New("usage: mirage propose [--workspace DIR]")
+	}
+	translated, err := translateEditWorkspace(config, args[1])
+	if err != nil {
+		return nil, err
+	}
+	return []string{"--workspace", translated}, nil
+}
+
 func requiresLinuxBackend(args []string) bool {
 	if len(args) == 0 {
 		return false
 	}
 	switch args[0] {
-	case "run", "demo", "doctor", "setup", "recover", "journal", "lab":
+	case "run", "demo", "doctor", "setup", "recover", "journal", "lab", "propose":
 		return true
 	case "edit":
 		// Help is local and must remain available even before WSL is configured.

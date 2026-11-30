@@ -1,13 +1,15 @@
 # Use Mirage from any coding-agent harness
 
 Mirage exposes a local Model Context Protocol server over stdio. It uses the
-same installed `mirage` executable and the same Windows-to-WSL security backend
-as the interactive CLI. No provider credentials are passed to the server or
-the Qwen sandbox.
+same installed `mirage` executable and the same Windows-to-WSL backend as the
+interactive CLI. The harness selects and runs its own model. Mirage never
+needs that model's provider credentials for proposal tools.
 
 ## Prerequisites
 
-Install Mirage, run `mirage setup`, start Ollama, and install the local model:
+Install Mirage. On Windows, the installer provides the WSL backend. The
+model-neutral proposal tools require neither Ollama nor a Qwen image at run
+time. For the optional local Qwen edit tools, prepare the runtime and model:
 
 ```text
 mirage setup
@@ -15,7 +17,8 @@ ollama pull qwen2.5-coder:1.5b
 mirage doctor
 ```
 
-`mirage doctor` must report both `READY` and `EDIT READY`.
+`EDIT READY` reports readiness for the local Qwen path. It is not required for
+the proposal tools.
 
 ## Connect a harness
 
@@ -24,6 +27,14 @@ Any MCP client can start Mirage with this stdio command:
 ```text
 mirage mcp
 ```
+
+Apps without MCP support can call the same path through
+`mirage propose --workspace <project>`, passing one JSON object on stdin. For
+preview, send `{"mode":"preview","file":"note.txt","content":"new text\n"}`.
+For apply, repeat the file and content with `"mode":"apply"`,
+`"approved":true`, and `"before_sha256"`, `"after_sha256"`, and `"plan_hash"`
+from the preview result. The CLI writes one JSON `mirage.external-proposal/v1`
+result on stdout; `outcome` is `PREVIEW` or `COMMITTED`.
 
 Common CLI registrations are:
 
@@ -43,7 +54,24 @@ portable Agent Plugins package for Codex-compatible clients is under
 
 ### `mirage_doctor`
 
-Read-only readiness check. Require `edit_ready: true` before editing.
+Read-only readiness check. `edit_ready: true` is required only for the local
+Qwen edit tools.
+
+### `mirage_preview_proposal`
+
+Pass `file`, complete UTF-8 `content` proposed by the harness's current model,
+and optionally `workspace`. The file must exist and be a regular file. Mirage
+returns a quoted diff, source and proposed SHA-256 digests, and a plan hash.
+It does not modify the project. Show the diff to the user.
+
+### `mirage_apply_proposal`
+
+After approval, pass the same `file`, `content`, and `workspace`, plus
+`before_sha256`, `after_sha256`, and `plan_hash` from the preview and
+`approved: true`. Mirage rejects changed content, a changed project snapshot,
+or a missing approval assertion. A successful response says `COMMITTED`.
+This path accepts up to 256 KiB of UTF-8 text without NUL bytes. It does not
+produce the Qwen run receipt or claim to sandbox the harness's model.
 
 ### `mirage_preview_edit`
 
@@ -73,13 +101,15 @@ Read-only independent verification of one receipt path.
 
 MCP is an invocation protocol, not the security boundary. Tool annotations help
 clients present approvals, but Mirage does not trust them for enforcement.
-Mirage validates the exact target, snapshots the project, runs local Qwen in a
-rootless network-disabled sandbox, freezes the process tree, reconciles actual
-filesystem effects, and commits only the one authorized content change.
+For proposal tools, Mirage validates the exact target, snapshots the project,
+reviews one file's content, and commits with a workspace lock and durable
+transaction. The model executes in the harness, outside Mirage's sandbox.
+For local Qwen edit tools, Mirage runs Qwen in a rootless network-disabled
+sandbox and reconciles the frozen filesystem before commit.
 
 The MCP server cannot transparently intercept a harness's separate built-in
 write tools. To obtain Mirage guarantees, configure or instruct the harness to
-use `mirage_edit_file` for the edit. Running a complete third-party CLI inside
+use `mirage_apply_proposal` or `mirage_edit_file` for the edit. Running a complete third-party CLI inside
 Mirage remains the advanced `mirage run agent` path and requires a separately
 built, digest-pinned, acceptance-tested agent image.
 

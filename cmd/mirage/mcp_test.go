@@ -32,7 +32,7 @@ func TestMCPStdioProcessHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Tools) != 4 || result.Tools[0].Name != "mirage_doctor" || result.Tools[1].Name != "mirage_edit_file" || result.Tools[2].Name != "mirage_preview_edit" || result.Tools[3].Name != "mirage_verify_receipt" {
+	if len(result.Tools) != 6 || result.Tools[0].Name != "mirage_apply_proposal" || result.Tools[1].Name != "mirage_doctor" || result.Tools[2].Name != "mirage_edit_file" || result.Tools[3].Name != "mirage_preview_edit" || result.Tools[4].Name != "mirage_preview_proposal" || result.Tools[5].Name != "mirage_verify_receipt" {
 		t.Fatalf("stdio tools = %#v", result.Tools)
 	}
 }
@@ -98,7 +98,7 @@ func TestMCPClientDiscoversNarrowAnnotatedTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantNames := []string{"mirage_doctor", "mirage_edit_file", "mirage_preview_edit", "mirage_verify_receipt"}
+	wantNames := []string{"mirage_apply_proposal", "mirage_doctor", "mirage_edit_file", "mirage_preview_edit", "mirage_preview_proposal", "mirage_verify_receipt"}
 	gotNames := make([]string, 0, len(result.Tools))
 	for _, tool := range result.Tools {
 		gotNames = append(gotNames, tool.Name)
@@ -106,7 +106,7 @@ func TestMCPClientDiscoversNarrowAnnotatedTools(t *testing.T) {
 			t.Fatalf("tool %q is missing its closed-world annotation: %#v", tool.Name, tool.Annotations)
 		}
 		switch tool.Name {
-		case "mirage_edit_file":
+		case "mirage_edit_file", "mirage_apply_proposal":
 			if tool.Annotations.ReadOnlyHint || tool.Annotations.DestructiveHint == nil || !*tool.Annotations.DestructiveHint {
 				t.Fatalf("edit annotations do not describe a write: %#v", tool.Annotations)
 			}
