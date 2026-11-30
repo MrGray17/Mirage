@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "mirage",
-  "version": "1.0.0",
-  "description": "Transactional, evidence-backed single-file editing for coding agents.",
+  "version": "1.4.0",
+  "description": "Preview and apply an approved single-file edit with the model already running in your coding agent.",
   "skills": "./skills/",
   "mcpServers": "./mcp.json",
   "extensions": {
@@ -10,8 +10,8 @@
       "requires_local_executor": true,
       "interface": {
         "displayName": "Mirage",
-        "shortDescription": "Safely edit one authorized file with verified evidence",
-        "longDescription": "Use the local Mirage security runtime to make a transactional edit to exactly one existing file, then return a verified execution receipt.",
+        "shortDescription": "Preview and apply one approved file edit",
+        "longDescription": "Use the model already running in your coding agent to propose complete file text. Mirage previews the diff and commits the exact approved bytes.",
         "developerName": "Mirage",
         "category": "Developer Tools",
         "capabilities": ["Read", "Write"],

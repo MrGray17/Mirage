@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Distribution = "",
-    [string]$Version = "1.3.2-dev"
+    [string]$Version = "1.4.0-dev"
 )
 
 $ErrorActionPreference = "Stop"
@@ -358,6 +358,6 @@ if ($transactionComplete) {
         Write-Host "If you find an issue, please report it: https://github.com/MrGray17/Mirage/issues/new"
         Write-Host "Have a good time! :)"
     }
-    Write-Host "Next: connect your coding agent with 'mirage mcp' to use its current model."
+    Write-Host "Next: install the plugin for your coding agent: https://github.com/MrGray17/Mirage#use-mirage-as-a-coding-agent-plugin"
     Write-Host "For the sandboxed demo or local Qwen edit path, run: mirage setup"
 }

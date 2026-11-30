@@ -1,0 +1,14 @@
+{
+  "name": "mirage-marketplace",
+  "description": "Mirage file-editing plugin for Claude Code",
+  "owner": {
+    "name": "Mirage"
+  },
+  "plugins": [
+    {
+      "name": "mirage",
+      "source": "./integrations/claude-plugin",
+      "description": "Preview and apply one approved file edit with Mirage"
+    }
+  ]
+}

@@ -25,8 +25,9 @@ func printHelp(writer io.Writer) {
 Transactional security runtime for AI agents
 
 Use with any coding-agent model (no Mirage model setup):
-  mirage mcp
-  Register the local stdio command in your harness.
+  Install the Mirage plugin in Codex, Claude Code, or OpenCode.
+  See https://github.com/MrGray17/Mirage#use-mirage-as-a-coding-agent-plugin
+  Other MCP clients can run: mirage mcp
   Apps without MCP can send JSON to: mirage propose --workspace <project>
 
 Get started with the sandboxed demo (no provider API key or GitHub write):
