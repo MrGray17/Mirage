@@ -86,5 +86,15 @@ the same publishable manifest digest,
 `sha256:11f4382688acfd4d2f9ec752431d9f3318b8373b64abb6dff916249d51400069`.
 The image is published as
 `ghcr.io/mrgray17/mirage-qwen-agent@sha256:11f4382688acfd4d2f9ec752431d9f3318b8373b64abb6dff916249d51400069`.
-The CLI selects complete-file mode only for that digest. A benchmark run with
-the published reference remains a release step.
+The CLI selects complete-file mode only for that digest.
+
+## Published-image release observation, 2026-11-30
+
+A source-bound Linux binary from commit
+`1556088a68a944d9efc29d4d35ff3d0303a8a1d1` completed all 20 cases using
+the published image as the default. Fifteen committed the exact expected bytes,
+three committed different bytes in the authorized file, and two failed the agent
+protocol without changing the real files. The report is complete and records
+the binary hash, source commit, case suite hash, and published image digest.
+The same image passed the CLI preview, approved apply, stale-source rejection,
+and interactive decline acceptance script. Review the diff before every edit.
