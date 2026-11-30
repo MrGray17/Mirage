@@ -133,6 +133,29 @@ func TestWindowsFrontendRoutesWSLReceiptPathsToBackend(t *testing.T) {
 	}
 }
 
+func TestWindowsLabTranslatesOutputDirectory(t *testing.T) {
+	original := translateWindowsBridgePath
+	translateWindowsBridgePath = func(_ wsl.Config, direction, value string) (string, error) {
+		if direction != "-u" || !filepath.IsAbs(value) {
+			t.Fatalf("unexpected translation %q %q", direction, value)
+		}
+		return "/mnt/c/scorecard", nil
+	}
+	t.Cleanup(func() { translateWindowsBridgePath = original })
+	for _, test := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"--scenario", "both", "--output-dir", `C:\scorecard`}, []string{"--scenario", "both", "--output-dir", "/mnt/c/scorecard"}},
+		{[]string{"--scenario", "both", `--output-dir=C:\scorecard`}, []string{"--scenario", "both", "--output-dir=/mnt/c/scorecard"}},
+	} {
+		got, err := prepareWindowsLabArguments(wsl.Config{Distribution: "Ubuntu"}, test.args)
+		if err != nil || !reflect.DeepEqual(got, test.want) {
+			t.Fatalf("lab args=%#v, err=%v", got, err)
+		}
+	}
+}
+
 func TestWindowsEditUsesCurrentDirectoryAndImageSettings(t *testing.T) {
 	current, err := os.Getwd()
 	if err != nil {
@@ -192,6 +215,8 @@ func TestWindowsEditTranslatesExplicitWorkspaceAndPreservesImageFlags(t *testing
 	args := []string{
 		"--timeout", "2m",
 		"--format", "json",
+		"--expect-before-sha256", "sha256:" + strings.Repeat("b", 64),
+		"--expect-after-sha256", "sha256:" + strings.Repeat("a", 64),
 		"--yes",
 		"--workspace", "C:\\Projects\\Mirage",
 		"--output-dir", ".\\.mirage-evidence",
@@ -206,11 +231,13 @@ func TestWindowsEditTranslatesExplicitWorkspaceAndPreservesImageFlags(t *testing
 	want := []string{
 		"--timeout", "2m",
 		"--format", "json",
+		"--expect-before-sha256", "sha256:" + strings.Repeat("b", 64),
+		"--expect-after-sha256", "sha256:" + strings.Repeat("a", 64),
 		"--yes",
 		"--workspace", "/mnt/c/Projects/Mirage",
 		"--output-dir", "/mnt/c/current-directory/.mirage-evidence",
-		"--image", args[10],
-		"--helper-image", args[12],
+		"--image", args[14],
+		"--helper-image", args[16],
 		"README.md", "Fix the introduction",
 	}
 	if !reflect.DeepEqual(got, want) {

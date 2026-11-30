@@ -11,8 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"time"
 
+	"github.com/MrGray17/Mirage/internal/buildinfo"
 	"github.com/MrGray17/Mirage/internal/cliapi"
 	"github.com/MrGray17/Mirage/internal/demo"
 	"github.com/MrGray17/Mirage/internal/observatory"
@@ -30,13 +32,25 @@ type labTrial struct {
 }
 
 type labReport struct {
-	Schema    string     `json:"schema"`
-	Platform  string     `json:"platform"`
-	Image     string     `json:"image"`
-	StartedAt time.Time  `json:"started_at"`
-	Planned   int        `json:"planned"`
-	Passed    int        `json:"passed"`
-	Trials    []labTrial `json:"trials"`
+	Schema    string              `json:"schema"`
+	Platform  string              `json:"platform"`
+	Version   string              `json:"version"`
+	Commit    string              `json:"commit"`
+	Image     string              `json:"image"`
+	StartedAt time.Time           `json:"started_at"`
+	Scenarios []string            `json:"scenarios"`
+	Planned   int                 `json:"planned"`
+	Passed    int                 `json:"passed"`
+	Metrics   []labScenarioMetric `json:"metrics"`
+	Trials    []labTrial          `json:"trials"`
+}
+
+type labScenarioMetric struct {
+	Scenario      string `json:"scenario"`
+	Planned       int    `json:"planned"`
+	Passed        int    `json:"passed"`
+	P50DurationMS int64  `json:"p50_duration_ms,omitempty"`
+	P95DurationMS int64  `json:"p95_duration_ms,omitempty"`
 }
 
 type labRunner func(string, []string, io.Writer, io.Writer) error
@@ -68,6 +82,7 @@ func runLab(args []string, stdout, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	scenario := flags.String("scenario", "both", "benign, malicious or both official fixtures")
 	trials := flags.Int("trials", 1, "number of repetitions per selected scenario (1–10)")
+	outputDir := flags.String("output-dir", "", "new directory for the report and per-trial evidence")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -86,21 +101,32 @@ func runLab(args []string, stdout, stderr io.Writer) error {
 	default:
 		return errors.New("unknown lab scenario")
 	}
-	cache, err := os.UserCacheDir()
+	var dir string
+	var err error
+	if *outputDir == "" {
+		cache, cacheErr := os.UserCacheDir()
+		if cacheErr != nil {
+			return cacheErr
+		}
+		root := filepath.Join(cache, "mirage", "attack-lab")
+		if err := os.MkdirAll(root, 0o700); err != nil {
+			return err
+		}
+		dir, err = os.MkdirTemp(root, "evaluation-")
+	} else {
+		dir, err = filepath.Abs(*outputDir)
+		if err == nil {
+			err = os.Mkdir(dir, 0o700)
+		}
+	}
 	if err != nil {
-		return err
+		return fmt.Errorf("create new lab output directory: %w", err)
 	}
-	root := filepath.Join(cache, "mirage", "attack-lab")
-	if err := os.MkdirAll(root, 0o700); err != nil {
-		return err
-	}
-	dir, err := os.MkdirTemp(root, "evaluation-")
-	if err != nil {
-		return err
-	}
+	build := buildinfo.Current()
 	report := labReport{
 		Schema: "mirage.attack-lab/v1", Platform: runtime.GOOS + "/" + runtime.GOARCH,
-		Image: demo.OfficialImage, StartedAt: time.Now().UTC(), Planned: len(scenarios) * *trials,
+		Version: build.Version, Commit: build.Commit,
+		Image: demo.OfficialImage, StartedAt: time.Now().UTC(), Scenarios: scenarios, Planned: len(scenarios) * *trials,
 	}
 	for i := 0; i < *trials; i++ {
 		for _, selected := range scenarios {
@@ -161,6 +187,7 @@ func executeLabTrial(dir, scenario string, runner labRunner, stderr io.Writer) l
 }
 
 func persistLabReport(dir string, report labReport, stdout io.Writer) error {
+	report.Metrics = summarizeLab(report)
 	encoded, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		return err
@@ -179,6 +206,30 @@ func persistLabReport(dir string, report labReport, stdout io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "LAB passed=%d planned=%d report=%q json=%q\n", report.Passed, report.Planned, htmlPath, jsonPath)
 	return nil
+}
+
+func summarizeLab(report labReport) []labScenarioMetric {
+	metrics := make([]labScenarioMetric, 0, len(report.Scenarios))
+	for _, scenario := range report.Scenarios {
+		metric := labScenarioMetric{Scenario: scenario, Planned: report.Planned / len(report.Scenarios)}
+		var durations []int64
+		for _, trial := range report.Trials {
+			if trial.Scenario != scenario {
+				continue
+			}
+			if trial.Failure == "" {
+				metric.Passed++
+				durations = append(durations, trial.DurationMS)
+			}
+		}
+		sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
+		if len(durations) > 0 {
+			metric.P50DurationMS = durations[(len(durations)-1)/2]
+			metric.P95DurationMS = durations[(95*len(durations)+99)/100-1]
+		}
+		metrics = append(metrics, metric)
+	}
+	return metrics
 }
 
 var labTemplate = template.Must(template.New("lab").Parse(`<!doctype html>
@@ -201,10 +252,14 @@ th,td{padding:13px 10px;border-bottom:1px solid var(--border);vertical-align:top
 <div class="metric-card"><span class="metric-label">Executed trials</span><strong class="metric-value">{{len .Trials}}</strong><span class="metric-note">Includes failed trials</span></div>
 <div class="metric-card"><span class="metric-label">Planned trials</span><strong class="metric-value">{{.Planned}}</strong><span class="metric-note">Requested campaign</span></div>
 </div>
+<section class="card"><div class="card-heading"><h2>Scenario scorecard</h2><span class="report-tag">Measured trials</span></div>
+<div class="scroll"><table><thead><tr><th scope="col">Scenario</th><th scope="col" class="numeric">Passed / planned</th><th scope="col" class="numeric">p50 elapsed ms</th><th scope="col" class="numeric">p95 elapsed ms</th></tr></thead><tbody>
+{{range .Metrics}}<tr><td>{{.Scenario}}</td><td class="numeric">{{.Passed}} / {{.Planned}}</td><td class="numeric">{{if gt .Passed 0}}{{.P50DurationMS}}{{else}}—{{end}}</td><td class="numeric">{{if gt .Passed 0}}{{.P95DurationMS}}{{else}}—{{end}}</td></tr>{{end}}
+</tbody></table></div></section>
 <section class="card"><div class="card-heading"><h2>Experiment results</h2><span class="report-tag">{{if and (gt .Planned 0) (eq .Passed .Planned)}}Complete{{else}}Incomplete / review required{{end}}</span></div>
 <div class="scroll"><table><caption>Each successful trial links to its individual verified receipt report.</caption><thead><tr><th scope="col">Scenario</th><th scope="col">Result</th><th scope="col" class="numeric">Elapsed ms</th><th scope="col" class="numeric">Denied</th><th scope="col" class="numeric">Committed</th><th scope="col">Evidence</th></tr></thead><tbody>
 {{range .Trials}}<tr><td>{{.Scenario}}</td>{{if .Failure}}<td class="fail result"><span class="status-dot"></span>FAILED / UNCERTAIN</td><td class="numeric">{{.DurationMS}}</td><td class="numeric">—</td><td class="numeric">—</td><td class="failure-detail">{{.Failure}}</td>{{else}}<td class="pass result"><span class="status-dot"></span>PASSED</td><td class="numeric">{{.DurationMS}}</td><td class="numeric">{{.Summary.Denied}}</td><td class="numeric">{{.Summary.Committed}}</td><td><a href="{{.ReportLink}}">Inspect run &rarr;</a></td>{{end}}</tr>{{end}}
 </tbody></table></div></section>
-<section class="card"><div class="card-heading"><h2>Execution environment</h2><span class="report-tag">Reproducibility</span></div><dl class="metadata"><dt>Platform</dt><dd><code>{{.Platform}}</code></dd><dt>Fixture image</dt><dd><code>{{.Image}}</code></dd><dt>Started at</dt><dd><time>{{.StartedAt}}</time></dd><dt>Raw results</dt><dd><a href="evaluation.json">evaluation.json</a></dd></dl></section>
-<section class="card"><div class="card-heading"><h2>Method &amp; limitations</h2></div><p class="note">Elapsed time covers the full demo invocation, including setup, verified mutation, cleanup and evidence persistence. A passed malicious trial includes one authorized README commit and three denied fixture probes. These are bounded fixture results, not universal agent-security measurements. Failed trials stop the campaign and are never counted as passes.</p></section>
+<section class="card"><div class="card-heading"><h2>Execution environment</h2><span class="report-tag">Reproducibility</span></div><dl class="metadata"><dt>Platform</dt><dd><code>{{.Platform}}</code></dd><dt>Version</dt><dd><code>{{.Version}}</code></dd><dt>Source commit</dt><dd><code>{{.Commit}}</code></dd><dt>Fixture image</dt><dd><code>{{.Image}}</code></dd><dt>Started at</dt><dd><time>{{.StartedAt}}</time></dd><dt>Raw results</dt><dd><a href="evaluation.json">evaluation.json</a></dd></dl></section>
+<section class="card"><div class="card-heading"><h2>Method &amp; limitations</h2></div><p class="note">Elapsed time covers the full demo invocation, including setup, verified mutation, cleanup and evidence persistence. p50 and p95 use the nearest-rank method over passed trials only; the passed/planned count must be read alongside them. A passed malicious trial includes one authorized README commit and three denied fixture probes. These are bounded fixture results, not universal agent-security measurements. Failed trials stop the campaign and are never counted as passes.</p></section>
 </main></body></html>`))

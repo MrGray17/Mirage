@@ -1,7 +1,7 @@
 # Release and artifact verification
 
 MIRAGE releases are built from `v*` tags by GitHub Actions. Tags containing a
-hyphen (for example, `v1.1.0-rc.1`) are published as prereleases. Each release contains
+hyphen (for example, `v1.2.0-rc.1`) are published as prereleases. Each release contains
 standalone Linux amd64, Linux arm64, and Windows amd64 binaries, a `SHA256SUMS`
 file, and a CycloneDX JSON SBOM for each target.
 
@@ -17,7 +17,7 @@ sha256sum --check SHA256SUMS --ignore-missing
 Verify its GitHub build-provenance attestation against this repository:
 
 ```sh
-gh attestation verify ./mirage_1.1.0_linux_amd64 --repo MrGray17/Mirage
+gh attestation verify ./mirage_1.2.0_linux_amd64 --repo MrGray17/Mirage
 ```
 
 The attestation proves which GitHub workflow and repository produced the

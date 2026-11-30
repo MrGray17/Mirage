@@ -45,11 +45,21 @@ portable Agent Plugins package for Codex-compatible clients is under
 
 Read-only readiness check. Require `edit_ready: true` before editing.
 
+### `mirage_preview_edit`
+
+Pass `file`, `task`, and optionally `workspace` and `output_dir`. Mirage runs
+Qwen in a disposable workspace and returns an escaped diff plus
+`before_sha256` and `after_sha256`. It does not commit the proposed change.
+Show the diff to the user before requesting approval.
+
 ### `mirage_edit_file`
 
 Edits exactly one existing regular file. Inputs are `file`, `task`, optional
-`workspace`, optional `output_dir`, and `approved`. The caller must set
-`approved: true` only after the user authorized that exact file and task.
+`workspace`, optional `output_dir`, `expected_before_sha256`,
+`expected_after_sha256`, and `approved`. Supply both digests from the approved
+preview, with the same file, task, and workspace. The caller must set
+`approved: true` only after the user approved that preview. Qwen runs again;
+Mirage rejects a changed source or different proposed file before commit.
 
 The tool returns a structured `mirage.agent-run/v2` result. A successful result
 contains `outcome: COMMITTED`, `receipt_valid: true`, the receipt identity, and

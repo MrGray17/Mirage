@@ -104,7 +104,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          args=(--verify-tag --generate-notes)
+          args=(--verify-tag)
+          if [[ "$GITHUB_REF_NAME" == "v1.2.0" ]]; then
+            args+=(--notes-file docs/releases/v1.2.0.md)
+          else
+            args+=(--generate-notes)
+          fi
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             args+=(--prerelease)
           fi

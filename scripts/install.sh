@@ -61,12 +61,16 @@ if ! git -C "$repo_root" archive --format=tar "$commit" | tar -xf - -C "$source_
   exit 1
 fi
 
-version="${MIRAGE_VERSION:-1.1.0-dev}"
+version="${MIRAGE_VERSION:-1.2.0-dev}"
 mkdir -p -- "$install_root"
 target="$install_root/mirage"
 if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
   echo "MIRAGE install target exists but is not a regular file; refusing to overwrite it." >&2
   exit 1
+fi
+first_install=false
+if [[ ! -e "$target" ]]; then
+  first_install=true
 fi
 
 host_arch="$(go env GOHOSTARCH)"
@@ -104,6 +108,11 @@ fi
 staged_install=""
 
 echo "Installed MIRAGE at $target"
+if [[ "$first_install" == true ]]; then
+  echo "Hey there! Thanks for trying MIRAGE. It's still under development."
+  echo "If you find an issue, please report it: https://github.com/MrGray17/Mirage/issues/new"
+  echo "Have a good time! :)"
+fi
 case ":${PATH}:" in
   *":${install_root}:"*) ;;
   *) echo "Add $install_root to PATH, then run: mirage setup" ;;

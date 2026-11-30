@@ -42,6 +42,16 @@ symlink components, including links that resolve elsewhere inside the workspace.
 driver, file and transcript sizes are bounded, and malformed or repeated
 actions fail closed.
 
+The published agent image uses `--target-full` from the easy `mirage edit`
+command. The older image retains the exact batch path. For a
+file no larger than 1 KiB, the driver performs the list and read actions,
+requests complete updated content from Qwen, then applies that content as one
+exact replacement. This keeps the same four completed-action evidence records
+and the same host-side frozen-tree verification. If the file is larger, the
+driver uses the exact batch action protocol. A whole-file response must be
+valid UTF-8, must differ from the original, and cannot exceed 2 KiB. It
+preserves an existing final newline if the model omits it.
+
 This sequence is intentionally not a general coding environment. It is a
 bounded local coding loop: Qwen can append or make up to 16 exact, unique
 replacements in one previously read existing file. Creating files, editing
@@ -66,7 +76,7 @@ and the final image is scratch-based:
 # Replace this with a repository in a registry you control (use a lowercase namespace).
 QWEN_REPO="ghcr.io/your-github-username/mirage-qwen-agent"
 QWEN_TAG="validation"
-docker build -t "$QWEN_REPO:$QWEN_TAG" -f build/m44-qwen-agent/Dockerfile .
+docker build --provenance=false -t "$QWEN_REPO:$QWEN_TAG" -f build/m44-qwen-agent/Dockerfile .
 PUSH_OUTPUT="$(docker push "$QWEN_REPO:$QWEN_TAG" 2>&1)" || { printf '%s\n' "$PUSH_OUTPUT" >&2; exit 1; }
 printf '%s\n' "$PUSH_OUTPUT"
 QWEN_DIGEST="$(printf '%s\n' "$PUSH_OUTPUT" | sed -nE 's/.*[Dd]igest: (sha256:[0-9a-f]{64})([[:space:]].*)?$/\1/p' | tail -n 1)"
@@ -126,16 +136,31 @@ mirage edit README.md "Add a concise verification section"
 The command defaults to the current project directory, the pinned BusyBox
 helper image, the local `qwen2.5-coder:1.5b` model, and the trusted Ollama
 broker. It prints the project, target file, model, and sandbox network posture,
-then asks for confirmation. Pass `--yes` to skip the prompt intentionally.
+then asks for confirmation. After the frozen change passes verification, it
+prints the changed lines and before/after digests and asks again before
+committing. A declined review leaves the real file unchanged and exits with an
+error. Pass `--yes` to skip both prompts intentionally, including in automation.
 Useful options include `--workspace`, `--image`, `--helper-image`,
 `--timeout`, `--format json`, `--output-dir`, and `--open`.
 
 The first positional argument is the one existing regular file the contract
 authorizes; the remaining arguments form the task. Paths must be relative to
 the workspace, and symbolic links or paths escaping the workspace are refused.
-A quick edit exposes one bounded batch of exact replacements to the local
-model; append and the more flexible action schema remain available only
-through the advanced command.
+A quick edit with the current image of a file up to 1 KiB asks the local model
+for complete updated content, then applies it as one exact replacement in the
+disposable workspace. The model response is bounded to 2 KiB. Larger files and
+the older published image use the existing bounded batch of exact
+replacements. Append and the more flexible action schema remain
+available only through the advanced command. The interactive review shows the
+verified changed lines before the real file is committed. `--yes` deliberately
+commits without that review and is unsuitable when a wrong edit would matter.
+For scripts and any MCP harness, `mirage edit --preview --format json <file>
+<task>` returns a verified escaped diff and `before_sha256`/`after_sha256`
+without committing. After showing the diff and obtaining approval, run the same
+edit with `--yes --expect-before-sha256 <before_sha256>
+--expect-after-sha256 <after_sha256>`. MIRAGE reruns Qwen and rejects a stale
+source or different proposal before the real file changes. The MCP tools expose
+this as `mirage_preview_edit` followed by `mirage_edit_file`.
 A single run still cannot create files or edit multiple files. The Qwen agent's
 batch mode means multiple exact replacements **within that one file**, not a
 multi-file transaction.

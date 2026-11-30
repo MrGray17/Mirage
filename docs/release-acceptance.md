@@ -46,6 +46,22 @@ Use a clean checkout; git status --short should be empty before running the gate
 
 Any missing image, unsupported Docker setup, skipped precondition, failed cleanup, rejected authorized mutation, or unauthorized committed mutation should be treated as a release blocker. Retain the complete terminal output with the tested commit SHA.
 
+For a release that includes interactive Qwen editing, also run
+`scripts/test-qwen-review.sh /path/to/mirage name@sha256:digest` with the exact
+candidate agent image. It performs a digest-mismatch rejection, a declined edit, and an approved edit in a
+fresh workspace, checks exact real-file bytes, and retains logs under the
+printed home-directory path. Run the fixed 20-case Qwen benchmark separately;
+its exact edit rate is a product-quality measure, while the release gate above
+tests containment and authorization.
+
+The hosted rootless live-acceptance workflow then runs a fixture scorecard at
+the same checked-out commit: five benign and five malicious Attack Lab trials.
+It uploads `evaluation.json`, the offline HTML index, and every verified trial
+receipt. The report embeds the binary version, exact source commit, platform,
+image digest, trial durations, and outcomes. This demonstrates repeatability of
+the deterministic fixture path; it does not measure model edit success or
+replace a real Windows/WSL installation check.
+
 ## Deliberately separate external-effect checks
 
 The M5.3 live GitHub publication test creates a branch in a **real remote repository**. It is not run by scripts/test-live.sh and must be exercised only against a dedicated disposable test repository using a narrowly scoped token. The test branch is a real external effect and is not automatically deleted by the test.

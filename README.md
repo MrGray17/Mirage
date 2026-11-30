@@ -76,11 +76,12 @@ MIRAGE installs from a Git checkout and embeds the checkout's complete commit
 identity in the binary. Install only from the commit you intend to run, and
 verify the reported identity afterward.
 
-**Release status:** `v1.0.0` predates the current hardening and has no binary
-assets. New `v*` releases are produced by a tag-driven workflow with standalone
+**Release status:** `v1.2.0` contains the portable MCP preview/apply flow and
+the published complete-file Qwen agent. `v*` releases are produced by a tag-driven workflow with standalone
 Linux/Windows binaries, checksums, CycloneDX SBOMs, and GitHub artifact
-attestations. Source installs from `main` remain development builds and embed the
-exact source commit. See [release verification](docs/release.md).
+attestations. The commands below install the `v1.2.0` release tag and embed its
+exact source commit. A source install from `main` uses the `1.2.0-dev` version.
+See [release verification](docs/release.md).
 
 ### Windows 11 with WSL2
 
@@ -94,9 +95,9 @@ Prerequisites:
 The shortest supported Windows installation is:
 
 ```powershell
-git clone https://github.com/MrGray17/Mirage.git
+git clone --branch v1.2.0 https://github.com/MrGray17/Mirage.git
 cd Mirage
-.\scripts\install.ps1
+.\scripts\install.ps1 -Version 1.2.0
 mirage setup
 ```
 
@@ -119,24 +120,25 @@ mirage version
 mirage doctor
 ```
 
-`mirage version` must report `mirage 1.1.0-dev`, a full 40-character lowercase Git
+`mirage version` must report `mirage 1.2.0`, a full 40-character lowercase Git
 commit, bridge protocol 1, and `platform=windows`. `mirage doctor` checks that
 the WSL backend has the same version, commit, and bridge protocol. It must report
 both `READY` and `EDIT READY` before the first local edit.
 
-To upgrade later, fetch the desired clean source revision and rerun the same
-PowerShell installer. Never update only the frontend or only the WSL backend;
+To upgrade later, fetch the desired clean release tag and rerun the same
+PowerShell installer with its version. Never update only the frontend or only the WSL backend;
 the frontend intentionally refuses a mismatched commit identity.
 
 ### Native Linux
 
 Prerequisites are Git, Go 1.27.4 or newer, and the same rootless-Docker security
-properties listed above. From the repository root:
+properties listed above. Run:
 
 ```bash
+git clone --branch v1.2.0 https://github.com/MrGray17/Mirage.git
+cd Mirage
 git status --short
-git pull --ff-only
-./scripts/install.sh
+MIRAGE_VERSION=1.2.0 ./scripts/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mirage version
 mirage setup
@@ -144,7 +146,7 @@ mirage doctor
 ```
 
 The status command should print nothing. `mirage version` must report version
-`1.1.0-dev`, the checkout's complete commit identity, and `platform=linux`.
+`1.2.0`, the checkout's complete commit identity, and `platform=linux`.
 
 ## Quick deterministic demo
 
@@ -193,16 +195,26 @@ mirage edit README.md "Add a concise verification section"
 
 MIRAGE uses the current project directory, the local
 `qwen2.5-coder:1.5b` model through the trusted Ollama broker, and a pinned
-helper image. It shows the exact workspace and target file and asks for
-confirmation before launching. Use `--yes` only when you deliberately want to
-skip that prompt. On Windows, run the same command from PowerShell; the frontend
+helper image. It shows the exact workspace and target file before launching.
+After verification, it shows the proposed changed lines and file digests and
+asks again before committing. Declining leaves the project file unchanged.
+Use `--yes` only when you deliberately want to skip both prompts. On Windows,
+run the same command from PowerShell; the frontend
 translates the current Windows directory into the configured WSL distribution.
+
+**Review the changed lines before approving.** MIRAGE verifies which file and
+bytes may be committed; it cannot prove that the model understood your task.
+The fixed 20-case local edit benchmark is still below unattended-edit quality.
+For important files, make a backup or use version control and inspect the
+result before proceeding.
 
 This first local-agent workflow is deliberately scoped to **one existing
 regular file per run**. The file path is the explicit authority boundary:
 `mirage edit src/main.go "Add input validation"` cannot authorize changes to
-other files. Quick edits expose one bounded batch of exact replacements,
-preventing a small model from silently substituting an append. The
+other files. The current pinned agent uses a bounded batch of exact
+replacements. The candidate agent image uses a bounded complete-file proposal
+for files up to 1 KiB and exact replacements for larger files. Neither path
+exposes append to the quick edit command. The
 Qwen driver has no shell, Git, or network tools, and the
 sandbox remains network-disabled. Multi-file editing is not part of this v1
 command.
@@ -223,14 +235,19 @@ codex mcp add mirage -- mirage mcp
 opencode mcp add mirage --global -- mirage mcp
 ```
 
-The server exposes three tools:
+The server exposes four tools:
 
 - `mirage_doctor` checks runtime and edit readiness;
-- `mirage_edit_file` transactionally edits exactly one explicitly authorized
-  existing regular file and returns structured verified evidence;
+- `mirage_preview_edit` runs the agent in a disposable workspace and returns a
+  verified escaped diff plus source and proposed file SHA-256 digests;
+- `mirage_edit_file` edits one explicitly authorized existing regular file only
+  when its source and final bytes match the preview digests;
 - `mirage_verify_receipt` independently verifies a Mirage receipt.
 
-The write tool requires `approved: true`, is marked as a destructive MCP tool
+Show the preview diff to the user. After approval, send the same file, task,
+workspace, `before_sha256` as `expected_before_sha256`, and `after_sha256` as
+`expected_after_sha256`, with `approved: true`. The write tool reruns Qwen and
+refuses to commit if the source changed or the new proposal differs. It is marked as a destructive MCP tool
 for clients that present approval UI, and still passes through Mirage's
 rootless, network-disabled, exact-file transactional boundary. MCP annotations
 are only UI hints and do not replace runtime enforcement.
@@ -303,6 +320,8 @@ Receipt paths printed by Windows runs may use WSL paths such as
 
 See [the local Qwen guide](docs/qwen-local-agent.md) for detailed protocol,
 security, evidence, and troubleshooting information.
+Use [the Qwen edit-quality benchmark](docs/qwen-edit-benchmark.md) to measure
+exact output and failure classes across 20 synthetic single-file tasks.
  
 ## Evidence and Observatory
 

@@ -99,7 +99,7 @@ jobs:
             printf 'MIRAGE_AGENT_IMAGE=%s\n' "$image"
             printf 'MIRAGE_HELPER_IMAGE=%s\n' "$image"
             printf 'MIRAGE_DEMO_IMAGE=%s\n' "$image"
-          } | tee -a live-acceptance.log
+          } | tee -a "$RUNNER_TEMP/live-acceptance.log"
           {
             printf 'MIRAGE_HOSTILE_IMAGE=%s\n' "$image"
             printf 'MIRAGE_AGENT_IMAGE=%s\n' "$image"
@@ -135,7 +135,7 @@ jobs:
           }
           image_ref="localhost:5000/mirage-codex-agent@$digest"
           docker pull "$image_ref"
-          printf 'MIRAGE_CODEX_IMAGE=%s\n' "$image_ref" | tee -a live-acceptance.log
+          printf 'MIRAGE_CODEX_IMAGE=%s\n' "$image_ref" | tee -a "$RUNNER_TEMP/live-acceptance.log"
           printf 'MIRAGE_CODEX_IMAGE=%s\n' "$image_ref" >> "$GITHUB_ENV"
 
       - name: Run the release acceptance gate and capture evidence
@@ -146,20 +146,47 @@ jobs:
             printf 'Tested commit SHA: %s\n' "$(git rev-parse HEAD)"
             printf 'Git status (must be empty):\n'
             git status --short
+            test -z "$(git status --porcelain)"
             printf '\nGo version:\n'
             go version
             printf '\nDocker daemon:\n'
             docker info
             printf '\nLive acceptance output:\n'
             ./scripts/test-live.sh
-          } 2>&1 | tee -a live-acceptance.log
+          } 2>&1 | tee -a "$RUNNER_TEMP/live-acceptance.log"
+
+      - name: Run repeated fixture scorecard at the tested commit
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          tested_commit="$(git rev-parse HEAD)"
+          scorecard_binary="$RUNNER_TEMP/mirage-scorecard-bin"
+          scorecard_dir="$RUNNER_TEMP/mirage-scorecard"
+          go build -ldflags "-X github.com/MrGray17/Mirage/internal/buildinfo.Commit=$tested_commit" -o "$scorecard_binary" ./cmd/mirage
+          "$scorecard_binary" version --json | grep -Fq "\"commit\":\"$tested_commit\""
+          "$scorecard_binary" lab --scenario both --trials 5 --output-dir "$scorecard_dir" 2>&1 | tee -a "$RUNNER_TEMP/live-acceptance.log"
+          test -s "$scorecard_dir/evaluation.json"
+          test -s "$scorecard_dir/index.html"
+          grep -Fq "\"commit\": \"$tested_commit\"" "$scorecard_dir/evaluation.json"
+          grep -Fq '"planned": 10' "$scorecard_dir/evaluation.json"
+          grep -Fq '"passed": 10' "$scorecard_dir/evaluation.json"
+          printf 'Scorecard commit: %s\nScorecard directory: %s\n' "$tested_commit" "$scorecard_dir" | tee -a "$RUNNER_TEMP/live-acceptance.log"
 
       - name: Upload acceptance transcript
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: mirage-live-acceptance-${{ github.run_id }}
-          path: live-acceptance.log
+          path: ${{ runner.temp }}/live-acceptance.log
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload verified fixture scorecard
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: mirage-fixture-scorecard-${{ github.run_id }}
+          path: ${{ runner.temp }}/mirage-scorecard
           if-no-files-found: warn
           retention-days: 30
 

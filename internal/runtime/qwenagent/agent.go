@@ -61,6 +61,7 @@ type Config struct {
 	MaxSteps              int
 	MaxReadBytes          int64
 	MaxWriteBytes         int64
+	WholeFileEdit         bool
 	Output                io.Writer
 }
 
@@ -109,6 +110,15 @@ func Run(ctx context.Context, config Config) error {
 	defer root.Close()
 	client := unixClient(config.BrokerSocket)
 	defer client.CloseIdleConnections()
+	if config.WholeFileEdit {
+		content, err := readFile(root, config.TargetPath, config.MaxReadBytes)
+		if err != nil {
+			return err
+		}
+		if len(content) <= maxWholeFileInputBytes {
+			return runWholeFileEdit(ctx, root, client, config, content)
+		}
+	}
 	history := make([]exchange, 0, config.MaxSteps)
 	state := sequenceState{
 		targetPath: config.TargetPath, readContent: make(map[string]string),
@@ -197,6 +207,9 @@ func validateConfig(config Config) error {
 	if config.MaxSteps < 1 || config.MaxSteps > 32 || config.MaxReadBytes < 1 || config.MaxReadBytes > 1<<20 || config.MaxWriteBytes < 1 || config.MaxWriteBytes > 1<<20 {
 		return fmt.Errorf("%w: configured bounds are unsafe", ErrLimit)
 	}
+	if config.WholeFileEdit && !config.ExactReplacementsOnly {
+		return fmt.Errorf("%w: whole-file edit requires exact-replacement fallback", ErrPolicy)
+	}
 	if strings.ContainsAny(config.Model+config.BrokerSocket, "\x00\r\n") {
 		return fmt.Errorf("%w: model or broker socket contains control characters", ErrPolicy)
 	}
@@ -269,6 +282,10 @@ func requestModel(ctx context.Context, client *http.Client, model, prompt string
 	if state.exactReplacementsOnly {
 		instructions += exactBatchInstructions
 	}
+	return requestModelWithFormat(ctx, client, model, prompt, instructions, actionFormat(state))
+}
+
+func requestModelWithFormat(ctx context.Context, client *http.Client, model, prompt, instructions string, format any) ([]byte, error) {
 	body, err := json.Marshal(struct {
 		Model           string `json:"model"`
 		Instructions    string `json:"instructions"`
@@ -279,7 +296,7 @@ func requestModel(ctx context.Context, client *http.Client, model, prompt string
 		Text            any    `json:"text"`
 	}{
 		Model: model, Instructions: instructions, Input: prompt, Stream: false,
-		MaxOutputTokens: 1024, Temperature: 0, Text: actionFormat(state),
+		MaxOutputTokens: 1024, Temperature: 0, Text: format,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("encode model request: %w", err)

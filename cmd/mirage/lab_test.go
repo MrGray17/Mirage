@@ -48,3 +48,33 @@ func TestLabReportEscapesFailure(t *testing.T) {
 		t.Fatal("unescaped failure in report")
 	}
 }
+
+func TestLabOutputDirectoryMustBeNew(t *testing.T) {
+	var output bytes.Buffer
+	err := runLab([]string{"--output-dir", t.TempDir()}, &output, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "create new lab output directory") {
+		t.Fatalf("expected existing output directory rejection, got %v", err)
+	}
+	if output.Len() != 0 {
+		t.Fatalf("unexpected output after refusal: %q", output.String())
+	}
+}
+
+func TestLabScenarioMetricsIncludePlannedAndPartialTrials(t *testing.T) {
+	report := labReport{
+		Scenarios: []string{"benign", "malicious"}, Planned: 10,
+		Trials: []labTrial{
+			{Scenario: "benign", DurationMS: 10},
+			{Scenario: "malicious", DurationMS: 20},
+			{Scenario: "benign", DurationMS: 30},
+			{Scenario: "malicious", DurationMS: 40, Failure: "uncertain"},
+			{Scenario: "benign", DurationMS: 50},
+			{Scenario: "benign", DurationMS: 70},
+			{Scenario: "benign", DurationMS: 90},
+		},
+	}
+	metrics := summarizeLab(report)
+	if len(metrics) != 2 || metrics[0] != (labScenarioMetric{Scenario: "benign", Planned: 5, Passed: 5, P50DurationMS: 50, P95DurationMS: 90}) || metrics[1] != (labScenarioMetric{Scenario: "malicious", Planned: 5, Passed: 1, P50DurationMS: 20, P95DurationMS: 20}) {
+		t.Fatalf("metrics=%#v", metrics)
+	}
+}
