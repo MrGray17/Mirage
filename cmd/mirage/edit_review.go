@@ -13,8 +13,21 @@ import (
 )
 
 type editReview struct {
-	input    *bufio.Reader
-	resource string
+	input               *bufio.Reader
+	resource            string
+	expectedAfterDigest string
+}
+
+func validSHA256Digest(value string) bool {
+	if len(value) != len("sha256:")+64 || !strings.HasPrefix(value, "sha256:") {
+		return false
+	}
+	for _, character := range value[len("sha256:"):] {
+		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // confirmVerifiedEdit displays only the frozen, reconciled mutation. Quoting

@@ -124,6 +124,7 @@ func TestMCPClientDiscoversNarrowAnnotatedTools(t *testing.T) {
 func TestMCPEditCallsMachineInterfaceAndReturnsValidatedEvidence(t *testing.T) {
 	workspace := t.TempDir()
 	outputDir := filepath.Join(t.TempDir(), "evidence")
+	expectedDigest := "sha256:" + strings.Repeat("a", 64)
 	receiptPath := filepath.Join(outputDir, "receipt.json")
 	observatoryPath := filepath.Join(outputDir, "receipt.observatory.html")
 	summary := validMCPAgentSummary(workspace, receiptPath, observatoryPath)
@@ -131,7 +132,7 @@ func TestMCPEditCallsMachineInterfaceAndReturnsValidatedEvidence(t *testing.T) {
 	runner := func(args []string, stdout, stderr io.Writer) error {
 		called = true
 		want := []string{
-			"edit", "--yes", "--format", "json",
+			"edit", "--yes", "--format", "json", "--expect-after-sha256", expectedDigest,
 			"--workspace", workspace,
 			"--output-dir", outputDir,
 			"README.md", "Improve the introduction",
@@ -146,7 +147,7 @@ func TestMCPEditCallsMachineInterfaceAndReturnsValidatedEvidence(t *testing.T) {
 		Name: "mirage_edit_file",
 		Arguments: map[string]any{
 			"file": "README.md", "task": "Improve the introduction", "workspace": workspace,
-			"output_dir": outputDir, "approved": true,
+			"output_dir": outputDir, "approved": true, "expected_after_sha256": expectedDigest,
 		},
 	})
 	if err != nil {
@@ -176,13 +177,20 @@ func TestMCPEditRequiresExplicitApprovalBeforeRunner(t *testing.T) {
 	}))
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{
 		Name:      "mirage_edit_file",
-		Arguments: map[string]any{"file": "README.md", "task": "Change it", "approved": false},
+		Arguments: map[string]any{"file": "README.md", "task": "Change it", "approved": false, "expected_after_sha256": "sha256:" + strings.Repeat("a", 64)},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !result.IsError || called || !strings.Contains(mcpText(t, result), "edit not authorized") {
 		t.Fatalf("unauthorized edit result error=%t called=%t content=%q", result.IsError, called, mcpText(t, result))
+	}
+	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "mirage_edit_file",
+		Arguments: map[string]any{"file": "README.md", "task": "Change it", "approved": true},
+	})
+	if err != nil || !result.IsError || called {
+		t.Fatalf("edit without expected digest reached runner: result=%#v err=%v called=%t", result, err, called)
 	}
 }
 
@@ -317,7 +325,7 @@ func TestMCPEditPreservesRejectedSummaryOnNonzeroExit(t *testing.T) {
 			}))
 			result, err := session.CallTool(context.Background(), &mcp.CallToolParams{
 				Name:      "mirage_edit_file",
-				Arguments: map[string]any{"file": "README.md", "task": "Change it", "approved": true},
+				Arguments: map[string]any{"file": "README.md", "task": "Change it", "approved": true, "expected_after_sha256": "sha256:" + strings.Repeat("a", 64)},
 			})
 			if err != nil || result.IsError != tc.wantErr {
 				t.Fatalf("result=%#v err=%v", result, err)

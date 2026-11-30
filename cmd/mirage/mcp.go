@@ -26,11 +26,12 @@ type mcpContextCommandRunner func(context.Context, []string, io.Writer, io.Write
 type mcpDoctorInput struct{}
 
 type mcpEditInput struct {
-	File      string `json:"file" jsonschema:"relative path to the one existing regular file that the user authorizes Mirage to modify"`
-	Task      string `json:"task" jsonschema:"specific edit requested by the user; limited to 16 KiB"`
-	Workspace string `json:"workspace,omitempty" jsonschema:"absolute or current-process-relative project directory; defaults to the MCP server working directory"`
-	OutputDir string `json:"output_dir,omitempty" jsonschema:"optional evidence directory outside the project workspace"`
-	Approved  bool   `json:"approved" jsonschema:"must be true only after the user has explicitly authorized this exact file edit"`
+	File                string `json:"file" jsonschema:"relative path to the one existing regular file that the user authorizes Mirage to modify"`
+	Task                string `json:"task" jsonschema:"specific edit requested by the user; limited to 16 KiB"`
+	ExpectedAfterSHA256 string `json:"expected_after_sha256" jsonschema:"required sha256 digest of the exact file bytes the user expects after editing; compute from the desired full file content"`
+	Workspace           string `json:"workspace,omitempty" jsonschema:"absolute or current-process-relative project directory; defaults to the MCP server working directory"`
+	OutputDir           string `json:"output_dir,omitempty" jsonschema:"optional evidence directory outside the project workspace"`
+	Approved            bool   `json:"approved" jsonschema:"must be true only after the user has explicitly authorized this exact file edit"`
 }
 
 type mcpVerifyInput struct {
@@ -73,7 +74,7 @@ func newMirageMCPServer(runner mcpCommandRunner) *mcp.Server {
 func newMirageMCPServerWithContext(runner mcpContextCommandRunner) *mcp.Server {
 	server := mcp.NewServer(
 		&mcp.Implementation{Name: "mirage", Version: buildinfo.Version},
-		&mcp.ServerOptions{Instructions: "Use mirage_edit_file for authorized file changes. It can modify exactly one existing regular file per call, runs without sandbox network access, and returns verified evidence. Never set approved=true unless the user authorized that exact target and task."},
+		&mcp.ServerOptions{Instructions: "Use mirage_edit_file for authorized file changes only after computing the expected SHA-256 digest of the desired complete file bytes. It can modify exactly one existing regular file per call, runs without sandbox network access, and returns verified evidence. Never set approved=true unless the user authorized that exact target and task."},
 	)
 	closed := false
 	mcp.AddTool(server, &mcp.Tool{
@@ -97,13 +98,16 @@ func newMirageMCPServerWithContext(runner mcpContextCommandRunner) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "mirage_edit_file",
 		Title:       "Safely edit one file with Mirage",
-		Description: "Transactionally edit exactly one user-authorized existing regular file with local Qwen. The sandbox has no network, shell, Git, or ambient credentials. Returns a verified receipt and Observatory path. Set approved=true only after explicit user authorization.",
+		Description: "Transactionally edit exactly one user-authorized existing regular file with local Qwen. Requires the SHA-256 digest of the exact desired file bytes and refuses a mismatched proposal before commit. Returns a verified receipt and Observatory path. Set approved=true only after explicit user authorization.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &destructive, IdempotentHint: false, OpenWorldHint: &closed},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input mcpEditInput) (*mcp.CallToolResult, cliapi.AgentRunSummary, error) {
 		if !input.Approved {
 			return nil, cliapi.AgentRunSummary{}, errors.New("edit not authorized: approved must be true after the user explicitly authorizes this exact file and task")
 		}
-		args := []string{"edit", "--yes", "--format", "json"}
+		if !validSHA256Digest(input.ExpectedAfterSHA256) {
+			return nil, cliapi.AgentRunSummary{}, errors.New("expected_after_sha256 must be the SHA-256 digest of the exact desired complete file bytes")
+		}
+		args := []string{"edit", "--yes", "--format", "json", "--expect-after-sha256", input.ExpectedAfterSHA256}
 		if strings.TrimSpace(input.Workspace) != "" {
 			args = append(args, "--workspace", input.Workspace)
 		}

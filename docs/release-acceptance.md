@@ -48,7 +48,7 @@ Any missing image, unsupported Docker setup, skipped precondition, failed cleanu
 
 For a release that includes interactive Qwen editing, also run
 `scripts/test-qwen-review.sh /path/to/mirage name@sha256:digest` with the exact
-candidate agent image. It performs a declined edit and an approved edit in a
+candidate agent image. It performs a digest-mismatch rejection, a declined edit, and an approved edit in a
 fresh workspace, checks exact real-file bytes, and retains logs under the
 printed home-directory path. Run the fixed 20-case Qwen benchmark separately;
 its exact edit rate is a product-quality measure, while the release gate above

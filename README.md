@@ -236,11 +236,12 @@ opencode mcp add mirage --global -- mirage mcp
 The server exposes three tools:
 
 - `mirage_doctor` checks runtime and edit readiness;
-- `mirage_edit_file` transactionally edits exactly one explicitly authorized
-  existing regular file and returns structured verified evidence;
+- `mirage_edit_file` edits one explicitly authorized existing regular file only
+  when its final bytes match the supplied `expected_after_sha256` digest;
 - `mirage_verify_receipt` independently verifies a Mirage receipt.
 
-The write tool requires `approved: true`, is marked as a destructive MCP tool
+The write tool requires `approved: true` and the digest of the desired complete
+file bytes. It is marked as a destructive MCP tool
 for clients that present approval UI, and still passes through Mirage's
 rootless, network-disabled, exact-file transactional boundary. MCP annotations
 are only UI hints and do not replace runtime enforcement.

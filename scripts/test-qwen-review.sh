@@ -15,6 +15,20 @@ printf 'Status: draft\n' > "$workspace/README.md"
 printf 'Status: draft\n' > "$root/before.expected"
 printf 'Status: ready\n' > "$root/after.expected"
 
+set +e
+"$binary" edit --yes --workspace "$workspace" --image "$image" \
+  --expect-after-sha256 "sha256:$(printf '0%.0s' {1..64})" \
+  README.md 'Change Status from draft to ready. Preserve the final newline.' \
+  > "$root/digest-reject.log" 2>&1
+digest_exit=$?
+set -e
+if [[ "$digest_exit" -eq 0 ]] || \
+   ! grep -Fq 'proposed file does not match the expected SHA-256 digest' "$root/digest-reject.log" || \
+   ! cmp -s "$root/before.expected" "$workspace/README.md"; then
+  printf 'expected-digest rejection did not fail closed; evidence: %s\n' "$root" >&2
+  exit 1
+fi
+
 printf 'y\nn\n' > "$root/decline-input"
 set +e
 "$binary" edit --workspace "$workspace" --image "$image" README.md \

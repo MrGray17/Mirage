@@ -91,6 +91,18 @@ func TestVerifiedEditReviewRejectsWrongTarget(t *testing.T) {
 	}
 }
 
+func TestExpectedDigestRequiresCanonicalSHA256(t *testing.T) {
+	valid := "sha256:" + strings.Repeat("a", 64)
+	if !validSHA256Digest(valid) {
+		t.Fatal("canonical digest was rejected")
+	}
+	for _, value := range []string{"", strings.Repeat("a", 64), "sha256:" + strings.Repeat("A", 64), "sha256:" + strings.Repeat("0", 63), valid + "x"} {
+		if validSHA256Digest(value) {
+			t.Fatalf("invalid expected digest was accepted: %q", value)
+		}
+	}
+}
+
 type failingReviewWriter struct{}
 
 func (failingReviewWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }

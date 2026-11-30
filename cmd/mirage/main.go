@@ -126,21 +126,22 @@ func printQuickEditHelp(writer io.Writer) {
 	fmt.Fprintln(writer, "  mirage edit [options] <file> <task>")
 	fmt.Fprintln(writer, "  MIRAGE_QWEN_IMAGE=<registry/image@sha256:digest> configures the Qwen agent image.")
 	fmt.Fprintln(writer, "  The target must be one existing regular file inside --workspace.")
-	fmt.Fprintln(writer, "  Options: --workspace, --image, --helper-image, --timeout, --format, --output-dir, --policy, --open, --yes")
+	fmt.Fprintln(writer, "  Options: --workspace, --image, --helper-image, --timeout, --format, --output-dir, --policy, --open, --expect-after-sha256, --yes")
 }
 
 type quickEditPlan struct {
-	Workspace string
-	File      string
-	Task      string
-	Image     string
-	Helper    string
-	Timeout   time.Duration
-	Format    string
-	OutputDir string
-	Policy    string
-	Open      bool
-	Yes       bool
+	Workspace           string
+	File                string
+	Task                string
+	Image               string
+	Helper              string
+	Timeout             time.Duration
+	Format              string
+	OutputDir           string
+	Policy              string
+	Open                bool
+	Yes                 bool
+	ExpectedAfterDigest string
 }
 
 func isDigestPinnedImageReference(reference string) bool {
@@ -184,6 +185,7 @@ func parseQuickEditPlan(args []string) (quickEditPlan, error) {
 	policyPath := flags.String("policy", "", "trusted operator write policy JSON outside the workspace")
 	open := flags.Bool("open", false, "open the verified Observatory after the run")
 	yes := flags.Bool("yes", false, "skip the launch and verified-change confirmation prompts")
+	expectedAfter := flags.String("expect-after-sha256", "", "commit only if the proposed file has this exact sha256:<64 lowercase hex> digest")
 	if err := flags.Parse(args); err != nil {
 		return quickEditPlan{}, err
 	}
@@ -202,6 +204,9 @@ func parseQuickEditPlan(args []string) (quickEditPlan, error) {
 	}
 	if *format != "text" && *format != "json" {
 		return quickEditPlan{}, errors.New("--format must be text or json")
+	}
+	if *expectedAfter != "" && !validSHA256Digest(*expectedAfter) {
+		return quickEditPlan{}, errors.New("--expect-after-sha256 must be sha256: followed by 64 lowercase hexadecimal characters")
 	}
 	if strings.TrimSpace(*outputDir) != "" && strings.TrimSpace(*outputDir) == strings.TrimSpace(*workspaceRoot) {
 		return quickEditPlan{}, errors.New("--output-dir must be separate from the project workspace")
@@ -232,6 +237,7 @@ func parseQuickEditPlan(args []string) (quickEditPlan, error) {
 		Workspace: workspaceReal, File: file, Task: task, Image: strings.TrimSpace(*image),
 		Helper: strings.TrimSpace(*helper), Timeout: *timeout, Format: *format,
 		OutputDir: strings.TrimSpace(*outputDir), Policy: *policyPath, Open: *open, Yes: *yes,
+		ExpectedAfterDigest: *expectedAfter,
 	}, nil
 }
 
@@ -340,7 +346,10 @@ func runQuickEditContext(ctx context.Context, args []string, stdout, stderr io.W
 			fmt.Fprintln(stderr, "Cancelled. The project workspace was not changed.")
 			return nil
 		}
-		return runAgentContextWithReview(ctx, plan.agentArgs(), stdout, stderr, &editReview{input: input, resource: "/workspace/" + plan.File})
+		return runAgentContextWithReview(ctx, plan.agentArgs(), stdout, stderr, &editReview{input: input, resource: "/workspace/" + plan.File, expectedAfterDigest: plan.ExpectedAfterDigest})
+	}
+	if plan.ExpectedAfterDigest != "" {
+		return runAgentContextWithReview(ctx, plan.agentArgs(), stdout, stderr, &editReview{resource: "/workspace/" + plan.File, expectedAfterDigest: plan.ExpectedAfterDigest})
 	}
 	return runAgentContext(ctx, plan.agentArgs(), stdout, stderr)
 }
@@ -1002,7 +1011,7 @@ func runAgentContextWithReview(parent context.Context, args []string, stdout, st
 	}
 	writeRules := contracts.AccessRules{Allow: []string{*allowedResource}}
 	authorityDuration := *timeout + 3*operationTimeout
-	if review != nil {
+	if review != nil && review.input != nil {
 		authorityDuration += 5 * time.Minute
 	}
 	if *policyPath != "" {
@@ -1300,12 +1309,20 @@ func runAgentContextWithReview(parent context.Context, args []string, stdout, st
 		}
 	} else {
 		if review != nil {
-			approved, reviewErr := confirmVerifiedEdit(review, stderr, binding.DisposableBaseline(), plan)
-			if reviewErr != nil || !approved {
-				if reviewErr == nil {
-					reviewErr = errors.New("verified change declined; project workspace unchanged")
+			if review.expectedAfterDigest != "" {
+				changes := plan.Mutations()
+				if len(changes) != 1 || changes[0].Resource != review.resource || changes[0].AfterDigest != review.expectedAfterDigest {
+					return errors.Join(errors.New("proposed file does not match the expected SHA-256 digest; project workspace unchanged"), lifecycle.Reject(), cleanupAgentRuntime(lifecycle, disposable, closeBroker))
 				}
-				return errors.Join(reviewErr, lifecycle.Reject(), cleanupAgentRuntime(lifecycle, disposable, closeBroker))
+			}
+			if review.input != nil {
+				approved, reviewErr := confirmVerifiedEdit(review, stderr, binding.DisposableBaseline(), plan)
+				if reviewErr != nil || !approved {
+					if reviewErr == nil {
+						reviewErr = errors.New("verified change declined; project workspace unchanged")
+					}
+					return errors.Join(reviewErr, lifecycle.Reject(), cleanupAgentRuntime(lifecycle, disposable, closeBroker))
+				}
 			}
 		}
 		commitPlan, err := lifecycle.PreCommit()
