@@ -37,11 +37,12 @@ import (
 )
 
 const (
-	defaultRunDuration     = 8 * time.Second
-	operationTimeout       = 30 * time.Second
-	brokerPreflightExit    = 78
-	defaultQwenImage       = "ghcr.io/mrgray17/mirage-qwen-agent@sha256:00351657c03b8cf19302b36ea554420418751cfcfe0f4aad1077085231a3faf6"
-	defaultQwenHelperImage = "busybox@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0"
+	defaultRunDuration      = 8 * time.Second
+	operationTimeout        = 30 * time.Second
+	brokerPreflightExit     = 78
+	defaultQwenImage        = "ghcr.io/mrgray17/mirage-qwen-agent@sha256:00351657c03b8cf19302b36ea554420418751cfcfe0f4aad1077085231a3faf6"
+	fullFileQwenImageDigest = "@sha256:d33c4674813343d036ace26226823130cefd2e09e0a4b0c582086dd7dd8da920"
+	defaultQwenHelperImage  = "busybox@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0"
 )
 
 func main() {
@@ -182,7 +183,7 @@ func parseQuickEditPlan(args []string) (quickEditPlan, error) {
 	outputDir := flags.String("output-dir", "", "directory for this run's evidence")
 	policyPath := flags.String("policy", "", "trusted operator write policy JSON outside the workspace")
 	open := flags.Bool("open", false, "open the verified Observatory after the run")
-	yes := flags.Bool("yes", false, "skip the interactive confirmation prompt")
+	yes := flags.Bool("yes", false, "skip the launch and verified-change confirmation prompts")
 	if err := flags.Parse(args); err != nil {
 		return quickEditPlan{}, err
 	}
@@ -306,17 +307,11 @@ func (plan quickEditPlan) agentArgs() []string {
 	if plan.Open {
 		args = append(args, "--open")
 	}
-	task := quickEditAgentTask(plan.File, plan.Task)
-	return append(args, "--", "/usr/local/bin/mirage-qwen-agent", "--target-exact", plan.File, task)
-}
-
-func quickEditAgentTask(file, request string) string {
-	return fmt.Sprintf(
-		"Edit only %s. Use one exact-replacement batch containing every requested replacement. "+
-			"For each request to replace OLD with NEW, put OLD in from and NEW in to; never copy OLD into both fields. "+
-			"Preserve every unrequested byte. User request: %s",
-		file, request,
-	)
+	targetMode := "--target-exact"
+	if strings.HasSuffix(plan.Image, fullFileQwenImageDigest) {
+		targetMode = "--target-full"
+	}
+	return append(args, "--", "/usr/local/bin/mirage-qwen-agent", targetMode, plan.File, plan.Task)
 }
 
 func runQuickEdit(args []string, stdout, stderr io.Writer) error {
@@ -336,7 +331,8 @@ func runQuickEditContext(ctx context.Context, args []string, stdout, stderr io.W
 		return err
 	}
 	if !plan.Yes {
-		confirmed, err := confirmQuickEdit(os.Stdin, stderr, plan)
+		input := bufio.NewReader(os.Stdin)
+		confirmed, err := confirmQuickEdit(input, stderr, plan)
 		if err != nil {
 			return err
 		}
@@ -344,6 +340,7 @@ func runQuickEditContext(ctx context.Context, args []string, stdout, stderr io.W
 			fmt.Fprintln(stderr, "Cancelled. The project workspace was not changed.")
 			return nil
 		}
+		return runAgentContextWithReview(ctx, plan.agentArgs(), stdout, stderr, &editReview{input: input, resource: "/workspace/" + plan.File})
 	}
 	return runAgentContext(ctx, plan.agentArgs(), stdout, stderr)
 }
@@ -355,7 +352,11 @@ func confirmQuickEdit(reader io.Reader, writer io.Writer, plan quickEditPlan) (b
 			"Continue? [y/N] ",
 		plan.Workspace, plan.File, modelbroker.Qwen25Coder15B,
 	)
-	answer, readErr := bufio.NewReader(reader).ReadString('\n')
+	buffered, ok := reader.(*bufio.Reader)
+	if !ok {
+		buffered = bufio.NewReader(reader)
+	}
+	answer, readErr := buffered.ReadString('\n')
 	if readErr != nil && !errors.Is(readErr, io.EOF) {
 		return false, fmt.Errorf("read confirmation: %w", readErr)
 	}
@@ -882,7 +883,7 @@ func runHostileFixture(args []string, stdout, stderr io.Writer) error {
 
 func validateQwenAgentCommand(command []string) (string, error) {
 	if len(command) != 4 || command[0] != "/usr/local/bin/mirage-qwen-agent" ||
-		(command[1] != "--target" && command[1] != "--target-exact") || strings.TrimSpace(command[2]) == "" ||
+		(command[1] != "--target" && command[1] != "--target-exact" && command[1] != "--target-full") || strings.TrimSpace(command[2]) == "" ||
 		command[2] == "." || command[2] != path.Clean(command[2]) ||
 		!fs.ValidPath(command[2]) || strings.Contains(command[2], "\\") ||
 		strings.TrimSpace(command[3]) == "" {
@@ -898,7 +899,11 @@ func runAgent(args []string, stdout, stderr io.Writer) error {
 	return runAgentContext(context.Background(), args, stdout, stderr)
 }
 
-func runAgentContext(parent context.Context, args []string, stdout, stderr io.Writer) (returnErr error) {
+func runAgentContext(parent context.Context, args []string, stdout, stderr io.Writer) error {
+	return runAgentContextWithReview(parent, args, stdout, stderr, nil)
+}
+
+func runAgentContextWithReview(parent context.Context, args []string, stdout, stderr io.Writer, review *editReview) (returnErr error) {
 	if err := parent.Err(); err != nil {
 		return err
 	}
@@ -997,6 +1002,9 @@ func runAgentContext(parent context.Context, args []string, stdout, stderr io.Wr
 	}
 	writeRules := contracts.AccessRules{Allow: []string{*allowedResource}}
 	authorityDuration := *timeout + 3*operationTimeout
+	if review != nil {
+		authorityDuration += 5 * time.Minute
+	}
 	if *policyPath != "" {
 		if *publishGitHub {
 			return errors.New("local write policy does not authorize GitHub publication")
@@ -1291,6 +1299,15 @@ func runAgentContext(parent context.Context, args []string, stdout, stderr io.Wr
 			return errors.Join(errors.New("publication evidence does not bind the exact commit artifact"), cleanupAgentRuntime(lifecycle, disposable, closeBroker))
 		}
 	} else {
+		if review != nil {
+			approved, reviewErr := confirmVerifiedEdit(review, stderr, binding.DisposableBaseline(), plan)
+			if reviewErr != nil || !approved {
+				if reviewErr == nil {
+					reviewErr = errors.New("verified change declined; project workspace unchanged")
+				}
+				return errors.Join(reviewErr, lifecycle.Reject(), cleanupAgentRuntime(lifecycle, disposable, closeBroker))
+			}
+		}
 		commitPlan, err := lifecycle.PreCommit()
 		if err != nil {
 			return errors.Join(err, cleanupAgentRuntime(lifecycle, disposable, closeBroker))

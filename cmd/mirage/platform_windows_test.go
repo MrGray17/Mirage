@@ -133,6 +133,29 @@ func TestWindowsFrontendRoutesWSLReceiptPathsToBackend(t *testing.T) {
 	}
 }
 
+func TestWindowsLabTranslatesOutputDirectory(t *testing.T) {
+	original := translateWindowsBridgePath
+	translateWindowsBridgePath = func(_ wsl.Config, direction, value string) (string, error) {
+		if direction != "-u" || !filepath.IsAbs(value) {
+			t.Fatalf("unexpected translation %q %q", direction, value)
+		}
+		return "/mnt/c/scorecard", nil
+	}
+	t.Cleanup(func() { translateWindowsBridgePath = original })
+	for _, test := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"--scenario", "both", "--output-dir", `C:\scorecard`}, []string{"--scenario", "both", "--output-dir", "/mnt/c/scorecard"}},
+		{[]string{"--scenario", "both", `--output-dir=C:\scorecard`}, []string{"--scenario", "both", "--output-dir=/mnt/c/scorecard"}},
+	} {
+		got, err := prepareWindowsLabArguments(wsl.Config{Distribution: "Ubuntu"}, test.args)
+		if err != nil || !reflect.DeepEqual(got, test.want) {
+			t.Fatalf("lab args=%#v, err=%v", got, err)
+		}
+	}
+}
+
 func TestWindowsEditUsesCurrentDirectoryAndImageSettings(t *testing.T) {
 	current, err := os.Getwd()
 	if err != nil {

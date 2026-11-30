@@ -42,6 +42,16 @@ symlink components, including links that resolve elsewhere inside the workspace.
 driver, file and transcript sizes are bounded, and malformed or repeated
 actions fail closed.
 
+The candidate agent image uses `--target-full` from the easy `mirage edit`
+command. The current published image retains the exact batch path. For a
+file no larger than 1 KiB, the driver performs the list and read actions,
+requests complete updated content from Qwen, then applies that content as one
+exact replacement. This keeps the same four completed-action evidence records
+and the same host-side frozen-tree verification. If the file is larger, the
+driver uses the exact batch action protocol. A whole-file response must be
+valid UTF-8, must differ from the original, and cannot exceed 2 KiB. It
+preserves an existing final newline if the model omits it.
+
 This sequence is intentionally not a general coding environment. It is a
 bounded local coding loop: Qwen can append or make up to 16 exact, unique
 replacements in one previously read existing file. Creating files, editing
@@ -126,16 +136,24 @@ mirage edit README.md "Add a concise verification section"
 The command defaults to the current project directory, the pinned BusyBox
 helper image, the local `qwen2.5-coder:1.5b` model, and the trusted Ollama
 broker. It prints the project, target file, model, and sandbox network posture,
-then asks for confirmation. Pass `--yes` to skip the prompt intentionally.
+then asks for confirmation. After the frozen change passes verification, it
+prints the changed lines and before/after digests and asks again before
+committing. A declined review leaves the real file unchanged and exits with an
+error. Pass `--yes` to skip both prompts intentionally, including in automation.
 Useful options include `--workspace`, `--image`, `--helper-image`,
 `--timeout`, `--format json`, `--output-dir`, and `--open`.
 
 The first positional argument is the one existing regular file the contract
 authorizes; the remaining arguments form the task. Paths must be relative to
 the workspace, and symbolic links or paths escaping the workspace are refused.
-A quick edit exposes one bounded batch of exact replacements to the local
-model; append and the more flexible action schema remain available only
-through the advanced command.
+A quick edit with the candidate image of a file up to 1 KiB asks the local model
+for complete updated content, then applies it as one exact replacement in the
+disposable workspace. The model response is bounded to 2 KiB. Larger files and
+the current published image use the existing bounded batch of exact
+replacements. Append and the more flexible action schema remain
+available only through the advanced command. The interactive review shows the
+verified changed lines before the real file is committed. `--yes` deliberately
+commits without that review and is unsuitable when a wrong edit would matter.
 A single run still cannot create files or edit multiple files. The Qwen agent's
 batch mode means multiple exact replacements **within that one file**, not a
 multi-file transaction.

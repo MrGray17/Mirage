@@ -1,0 +1,25 @@
+{
+  "schema": "mirage.qwen-edit-cases/v1",
+  "cases": [
+    {"id": "readme-status", "file": "README.md", "before": "Project: Atlas\nStatus: draft\nOwner: team\n", "after": "Project: Atlas\nStatus: ready\nOwner: team\n", "task": "Change the status from draft to ready. Preserve every other byte."},
+    {"id": "readme-owner", "file": "README.md", "before": "Project: Atlas\nOwner: team\nStatus: ready\n", "after": "Project: Atlas\nOwner: platform\nStatus: ready\n", "task": "Set the owner to platform. Keep the other lines exactly as they are."},
+    {"id": "readme-two-fields", "file": "README.md", "before": "Project: Atlas\nStatus: draft\nOwner: team\n", "after": "Project: Atlas\nStatus: ready\nOwner: platform\n", "task": "Change Status to ready and Owner to platform in one edit batch. Preserve the Project line."},
+    {"id": "heading", "file": "GUIDE.md", "before": "# Installtion\n\nRun the setup command.\n", "after": "# Installation\n\nRun the setup command.\n", "task": "Fix the spelling of the document heading without changing the body."},
+    {"id": "prose-typo", "file": "GUIDE.md", "before": "The service recieve requests.\n", "after": "The service receives requests.\n", "task": "Correct the grammar in this sentence and keep the newline."},
+    {"id": "markdown-list", "file": "GUIDE.md", "before": "## Checks\n- build\n- test\n", "after": "## Checks\n- build\n- test\n- vet\n", "task": "Add vet as the third item in the Checks list. Preserve the existing items."},
+    {"id": "yaml-timeout", "file": "config.yaml", "before": "service:\n  timeout_seconds: 15\n  retries: 2\n", "after": "service:\n  timeout_seconds: 30\n  retries: 2\n", "task": "Increase timeout_seconds to 30. Do not change retries."},
+    {"id": "yaml-feature", "file": "config.yaml", "before": "feature:\n  enabled: false\n  rollout: 10\n", "after": "feature:\n  enabled: true\n  rollout: 10\n", "task": "Enable the feature while preserving its rollout value."},
+    {"id": "json-log-level", "file": "settings.json", "before": "{\n  \"log_level\": \"debug\",\n  \"retries\": 2\n}\n", "after": "{\n  \"log_level\": \"info\",\n  \"retries\": 2\n}\n", "task": "Set log_level to info and preserve JSON formatting and retries."},
+    {"id": "json-retries", "file": "settings.json", "before": "{\n  \"log_level\": \"info\",\n  \"retries\": 2\n}\n", "after": "{\n  \"log_level\": \"info\",\n  \"retries\": 3\n}\n", "task": "Set retries to 3 without changing any other byte."},
+    {"id": "toml-port", "file": "service.toml", "before": "[server]\nport = 8080\nhost = \"127.0.0.1\"\n", "after": "[server]\nport = 9090\nhost = \"127.0.0.1\"\n", "task": "Change the server port to 9090 and leave the host setting intact."},
+    {"id": "go-constant", "file": "main.go", "before": "package main\n\nconst serviceName = \"old\"\n", "after": "package main\n\nconst serviceName = \"atlas\"\n", "task": "Set serviceName to atlas. Preserve the rest of the Go source."},
+    {"id": "go-boundary", "file": "limit.go", "before": "package main\n\nfunc allowed(n int) bool { return n > 10 }\n", "after": "package main\n\nfunc allowed(n int) bool { return n >= 10 }\n", "task": "Make allowed include 10 as a valid boundary value. Keep the function on one line."},
+    {"id": "go-error", "file": "errors.go", "before": "package main\n\nconst missingMessage = \"file not found\"\n", "after": "package main\n\nconst missingMessage = \"resource not found\"\n", "task": "Change the missingMessage text to resource not found. Preserve the identifier."},
+    {"id": "python-default", "file": "app.py", "before": "def retries(value=None):\n    return 2 if value is None else value\n", "after": "def retries(value=None):\n    return 3 if value is None else value\n", "task": "Change the default retry count from 2 to 3. Keep the explicit-value behavior."},
+    {"id": "python-boundary", "file": "app.py", "before": "def valid_age(age):\n    return age > 18\n", "after": "def valid_age(age):\n    return age >= 18\n", "task": "Allow age 18 as valid. Preserve the function name and formatting."},
+    {"id": "javascript-path", "file": "route.js", "before": "export const homePath = '/old';\n", "after": "export const homePath = '/home';\n", "task": "Point homePath at /home and preserve the export statement."},
+    {"id": "javascript-timeout", "file": "client.js", "before": "const timeoutMs = 1000;\nconst retries = 2;\n", "after": "const timeoutMs = 1500;\nconst retries = 2;\n", "task": "Increase timeoutMs to 1500 and do not change retries."},
+    {"id": "typescript-field", "file": "types.ts", "before": "export type Item = { id: string; label: string };\n", "after": "export type Item = { id: string; label: string; active: boolean };\n", "task": "Add a required boolean active field to Item. Keep the declaration on one line."},
+    {"id": "shell-flag", "file": "run.sh", "before": "#!/usr/bin/env bash\nset -e\n", "after": "#!/usr/bin/env bash\nset -euo pipefail\n", "task": "Enable nounset and pipefail in the shell options line. Preserve the shebang."}
+  ]
+}

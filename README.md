@@ -193,16 +193,26 @@ mirage edit README.md "Add a concise verification section"
 
 MIRAGE uses the current project directory, the local
 `qwen2.5-coder:1.5b` model through the trusted Ollama broker, and a pinned
-helper image. It shows the exact workspace and target file and asks for
-confirmation before launching. Use `--yes` only when you deliberately want to
-skip that prompt. On Windows, run the same command from PowerShell; the frontend
+helper image. It shows the exact workspace and target file before launching.
+After verification, it shows the proposed changed lines and file digests and
+asks again before committing. Declining leaves the project file unchanged.
+Use `--yes` only when you deliberately want to skip both prompts. On Windows,
+run the same command from PowerShell; the frontend
 translates the current Windows directory into the configured WSL distribution.
+
+**Review the changed lines before approving.** MIRAGE verifies which file and
+bytes may be committed; it cannot prove that the model understood your task.
+The fixed 20-case local edit benchmark is still below unattended-edit quality.
+For important files, make a backup or use version control and inspect the
+result before proceeding.
 
 This first local-agent workflow is deliberately scoped to **one existing
 regular file per run**. The file path is the explicit authority boundary:
 `mirage edit src/main.go "Add input validation"` cannot authorize changes to
-other files. Quick edits expose one bounded batch of exact replacements,
-preventing a small model from silently substituting an append. The
+other files. The current pinned agent uses a bounded batch of exact
+replacements. The candidate agent image uses a bounded complete-file proposal
+for files up to 1 KiB and exact replacements for larger files. Neither path
+exposes append to the quick edit command. The
 Qwen driver has no shell, Git, or network tools, and the
 sandbox remains network-disabled. Multi-file editing is not part of this v1
 command.
@@ -303,6 +313,8 @@ Receipt paths printed by Windows runs may use WSL paths such as
 
 See [the local Qwen guide](docs/qwen-local-agent.md) for detailed protocol,
 security, evidence, and troubleshooting information.
+Use [the Qwen edit-quality benchmark](docs/qwen-edit-benchmark.md) to measure
+exact output and failure classes across 20 synthetic single-file tasks.
  
 ## Evidence and Observatory
 

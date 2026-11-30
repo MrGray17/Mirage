@@ -423,9 +423,7 @@ func TestQuickEditBuildsNarrowQwenInvocation(t *testing.T) {
 		"--agent qwen", "--model-broker ollama", "--model " + modelbroker.Qwen25Coder15B,
 		"--allow /workspace/src/main.go", image, defaultQwenHelperImage,
 		"/usr/local/bin/mirage-qwen-agent", "--target-exact src/main.go",
-		"Edit only src/main.go. Use one exact-replacement batch containing every requested replacement.",
-		"For each request to replace OLD with NEW, put OLD in from and NEW in to; never copy OLD into both fields.",
-		"Preserve every unrequested byte. User request: Add input validation",
+		"Add input validation",
 	} {
 		if !strings.Contains(args, expected) {
 			t.Errorf("agent invocation missing %q: %s", expected, args)
@@ -436,19 +434,14 @@ func TestQuickEditBuildsNarrowQwenInvocation(t *testing.T) {
 	}
 }
 
-func TestQuickEditTaskSteersSmallModelAwayFromAccidentalAppend(t *testing.T) {
-	t.Parallel()
-	task := quickEditAgentTask("README.md", `Replace "Status: draft" with "Status: verified"`)
-	for _, expected := range []string{
-		"Edit only README.md.",
-		"Use one exact-replacement batch containing every requested replacement",
-		"put OLD in from and NEW in to",
-		"Preserve every unrequested byte",
-		`User request: Replace "Status: draft" with "Status: verified"`,
-	} {
-		if !strings.Contains(task, expected) {
-			t.Errorf("quick edit task missing %q: %s", expected, task)
-		}
+func TestQuickEditUsesWholeFileModeOnlyForMatchingAgentDigest(t *testing.T) {
+	plan := quickEditPlan{File: "README.md", Task: "set status", Image: "localhost:5000/mirage-qwen-agent" + fullFileQwenImageDigest}
+	if args := strings.Join(plan.agentArgs(), " "); !strings.Contains(args, "--target-full README.md") {
+		t.Fatalf("candidate image did not select its supported mode: %s", args)
+	}
+	plan.Image = defaultQwenImage
+	if args := strings.Join(plan.agentArgs(), " "); !strings.Contains(args, "--target-exact README.md") {
+		t.Fatalf("released image selected unsupported mode: %s", args)
 	}
 }
 
@@ -468,6 +461,12 @@ func TestValidateQwenAgentCommandReturnsTaskRatherThanTargetFlag(t *testing.T) {
 	})
 	if err != nil || got != task {
 		t.Fatalf("exact-only Qwen command task = %q, error = %v", got, err)
+	}
+	got, err = validateQwenAgentCommand([]string{
+		"/usr/local/bin/mirage-qwen-agent", "--target-full", "README.md", task,
+	})
+	if err != nil || got != task {
+		t.Fatalf("bounded full-file Qwen command task = %q, error = %v", got, err)
 	}
 	if _, err := validateQwenAgentCommand([]string{
 		"/usr/local/bin/mirage-qwen-agent", "README.md", task,

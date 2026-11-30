@@ -34,6 +34,9 @@ jobs:
           bash -n scripts/test-qwen-local.sh
           bash -n scripts/install.sh
 
+      - name: Validate Qwen edit benchmark cases
+        run: python3 scripts/benchmark-qwen.py --validate-only
+
       - name: Build pinned Qwen agent image
         shell: bash
         run: |

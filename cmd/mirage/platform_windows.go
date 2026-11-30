@@ -62,7 +62,46 @@ func runEntrypointWithStdin(args []string, stdin io.Reader, stdout, stderr io.Wr
 		}
 		return invokeWSL(config, append([]string{"edit"}, backendArgs...), stdin, stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "lab" {
+		backendArgs, err := prepareWindowsLabArguments(config, args[1:])
+		if err != nil {
+			return err
+		}
+		return invokeWSL(config, append([]string{"lab"}, backendArgs...), stdin, stdout, stderr)
+	}
 	return invokeWSL(config, args, stdin, stdout, stderr)
+}
+
+func prepareWindowsLabArguments(config wsl.Config, args []string) ([]string, error) {
+	rewritten := append([]string(nil), args...)
+	outputDirSet := false
+	for index := 0; index < len(rewritten); index++ {
+		argument := rewritten[index]
+		switch {
+		case argument == "--output-dir":
+			if outputDirSet || index+1 >= len(rewritten) {
+				return nil, errors.New("--output-dir must be supplied once with a path")
+			}
+			outputDirSet = true
+			translated, err := translateEditWorkspace(config, rewritten[index+1])
+			if err != nil {
+				return nil, err
+			}
+			rewritten[index+1] = translated
+			index++
+		case strings.HasPrefix(argument, "--output-dir="):
+			if outputDirSet {
+				return nil, errors.New("--output-dir must be supplied only once")
+			}
+			outputDirSet = true
+			translated, err := translateEditWorkspace(config, strings.TrimPrefix(argument, "--output-dir="))
+			if err != nil {
+				return nil, err
+			}
+			rewritten[index] = "--output-dir=" + translated
+		}
+	}
+	return rewritten, nil
 }
 
 func requiresLinuxBackend(args []string) bool {
