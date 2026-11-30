@@ -68,6 +68,10 @@ if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
   echo "MIRAGE install target exists but is not a regular file; refusing to overwrite it." >&2
   exit 1
 fi
+first_install=false
+if [[ ! -e "$target" ]]; then
+  first_install=true
+fi
 
 host_arch="$(go env GOHOSTARCH)"
 if ! GOWORK=off GOOS=linux GOARCH="$host_arch" go -C "$source_root" build \
@@ -104,6 +108,11 @@ fi
 staged_install=""
 
 echo "Installed MIRAGE at $target"
+if [[ "$first_install" == true ]]; then
+  echo "Hey there! Thanks for trying MIRAGE. It's still under development."
+  echo "If you find an issue, please report it: https://github.com/MrGray17/Mirage/issues/new"
+  echo "Have a good time! :)"
+fi
 case ":${PATH}:" in
   *":${install_root}:"*) ;;
   *) echo "Add $install_root to PATH, then run: mirage setup" ;;

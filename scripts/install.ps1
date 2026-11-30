@@ -353,5 +353,10 @@ if ($transactionComplete) {
     Write-Host ("Installed MIRAGE WSL backend: {0}:{1}" -f $Distribution, $backend)
     Write-Host "Install validation passed: build identity and Windows-to-WSL protocol match."
     Write-Host "MIRAGE is installed and available in this PowerShell session."
+    if (-not $hadFrontend) {
+        Write-Host "Hey there! Thanks for trying MIRAGE. It's still under development."
+        Write-Host "If you find an issue, please report it: https://github.com/MrGray17/Mirage/issues/new"
+        Write-Host "Have a good time! :)"
+    }
     Write-Host "Next: mirage setup"
 }
