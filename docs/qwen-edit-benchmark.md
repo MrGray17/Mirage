@@ -79,3 +79,10 @@ the image exists only in a local test registry, so these runs are development
 evidence rather than release qualification. The same candidate also passed a
 live accept/decline review test with exact real-file checks. Interactive review
 remains necessary; these results do not justify unattended edits.
+
+For release preparation, the same agent source was rebuilt from a clean
+checkout with `docker build --provenance=false`. Two independent builds yielded
+the same publishable manifest digest,
+`sha256:11f4382688acfd4d2f9ec752431d9f3318b8373b64abb6dff916249d51400069`.
+The candidate CLI selects complete-file mode only for that digest. Publication
+and a benchmark run with the published reference remain release steps.
