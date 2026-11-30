@@ -32,8 +32,9 @@ Claude Code: claude plugin marketplace add MrGray17/Mirage
 OpenCode 2: opencode plugin add 'github:MrGray17/Mirage#v1.4.0::path:integrations/opencode-plugin'
 ```
 
-Restart the app. In Codex or Claude Code, ask for the `mirage:edit` skill to
-edit one existing file. The plugin starts the local Mirage MCP server. The
+Restart the app and ask it to use Mirage to edit one existing file. In Claude
+Code, `/mirage:edit` invokes the bundled skill. The plugin starts the local
+Mirage MCP server. The
 OpenCode plugin registers that server through its MCP transform. None of the
 plugins bundles the Mirage executable or chooses a model for the user.
 

@@ -246,8 +246,8 @@ above. Then install the plugin for your coding agent:
 | OpenCode 2 | `opencode plugin add 'github:MrGray17/Mirage#v1.4.0::path:integrations/opencode-plugin'` |
 
 Restart the coding agent after installation. Ask it to use Mirage to edit one
-existing text file; in Codex or Claude Code, you can explicitly invoke the
-`mirage:edit` skill. The plugin starts the installed `mirage mcp` command and
+existing text file. In Claude Code, `/mirage:edit` invokes the bundled skill.
+The plugin starts the installed `mirage mcp` command and
 does not install the executable itself. It uses the model already selected in
 your app, whether that is a GPT, Claude, or another model.
 
