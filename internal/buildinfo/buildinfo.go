@@ -10,7 +10,7 @@ const BridgeProtocol = 1
 
 // These values may be replaced with -ldflags at release build time.
 var (
-	Version = "1.3.0-dev"
+	Version = "1.3.1-dev"
 	Commit  = "unknown"
 )
 

@@ -24,7 +24,12 @@ func printHelp(writer io.Writer) {
 	fmt.Fprintln(writer, `MIRAGE
 Transactional security runtime for AI agents
 
-Get started (deterministic demo; no provider API key or GitHub write):
+Use with any coding-agent model (no Mirage model setup):
+  mirage mcp
+  Register the local stdio command in your harness.
+  Apps without MCP can send JSON to: mirage propose --workspace <project>
+
+Get started with the sandboxed demo (no provider API key or GitHub write):
   mirage setup
   mirage doctor
   mirage run --open
@@ -33,14 +38,11 @@ Edit one existing file with local Qwen:
   mirage edit [options] <file> <task>
   The official digest-pinned Qwen runtime is the default.
 
-Connect any MCP-compatible coding agent:
-  mirage mcp
-  Register it with your harness as the local stdio command: mirage mcp
-
 Usage:
   mirage run [malicious|benign] [--open] [--json]
   mirage edit [options] <file> <task>
   mirage mcp
+  mirage propose [--workspace DIR] < request.json
   mirage setup
   mirage doctor [--json]
   mirage recover
