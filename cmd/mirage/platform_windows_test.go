@@ -104,6 +104,9 @@ func TestWindowsFrontendClassifiesPublicAndAdvancedRuns(t *testing.T) {
 	if !requiresLinuxBackend([]string{"propose"}) {
 		t.Fatal("model-neutral proposal must use the Linux transaction backend")
 	}
+	if requiresLinuxBackend([]string{"propose", "--help"}) || requiresLinuxBackend([]string{"propose", "-h"}) {
+		t.Fatal("proposal help must work locally before WSL is configured")
+	}
 	for _, args := range [][]string{{"run"}, {"run", "--open"}, {"run", "malicious"}, {"run", "benign", "--json"}} {
 		if !isPublicRun(args) {
 			t.Fatalf("public run not recognized: %v", args)

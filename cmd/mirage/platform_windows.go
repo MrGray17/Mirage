@@ -144,8 +144,10 @@ func requiresLinuxBackend(args []string) bool {
 		return false
 	}
 	switch args[0] {
-	case "run", "demo", "doctor", "setup", "recover", "journal", "lab", "propose":
+	case "run", "demo", "doctor", "setup", "recover", "journal", "lab":
 		return true
+	case "propose":
+		return len(args) < 2 || (args[1] != "--help" && args[1] != "-h")
 	case "edit":
 		// Help is local and must remain available even before WSL is configured.
 		return len(args) < 2 || (args[1] != "--help" && args[1] != "-h")
