@@ -233,15 +233,19 @@ codex mcp add mirage -- mirage mcp
 opencode mcp add mirage --global -- mirage mcp
 ```
 
-The server exposes three tools:
+The server exposes four tools:
 
 - `mirage_doctor` checks runtime and edit readiness;
+- `mirage_preview_edit` runs the agent in a disposable workspace and returns a
+  verified escaped diff plus source and proposed file SHA-256 digests;
 - `mirage_edit_file` edits one explicitly authorized existing regular file only
-  when its final bytes match the supplied `expected_after_sha256` digest;
+  when its source and final bytes match the preview digests;
 - `mirage_verify_receipt` independently verifies a Mirage receipt.
 
-The write tool requires `approved: true` and the digest of the desired complete
-file bytes. It is marked as a destructive MCP tool
+Show the preview diff to the user. After approval, send the same file, task,
+workspace, `before_sha256` as `expected_before_sha256`, and `after_sha256` as
+`expected_after_sha256`, with `approved: true`. The write tool reruns Qwen and
+refuses to commit if the source changed or the new proposal differs. It is marked as a destructive MCP tool
 for clients that present approval UI, and still passes through Mirage's
 rootless, network-disabled, exact-file transactional boundary. MCP annotations
 are only UI hints and do not replace runtime enforcement.

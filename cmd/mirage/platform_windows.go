@@ -293,7 +293,7 @@ func prepareWindowsEditArguments(config wsl.Config, args []string) ([]string, er
 			if argument == "--helper-image" && index+1 < len(rewritten) {
 				index++
 			}
-		case argument == "--timeout" || argument == "--format" || argument == "--expect-after-sha256":
+		case argument == "--timeout" || argument == "--format" || argument == "--expect-before-sha256" || argument == "--expect-after-sha256":
 			if index+1 < len(rewritten) {
 				index++
 			}

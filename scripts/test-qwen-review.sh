@@ -51,4 +51,38 @@ if ! cmp -s "$root/after.expected" "$workspace/README.md" || \
   printf 'approved edit did not commit the expected content; evidence: %s\n' "$root" >&2
   exit 1
 fi
+preview_workspace="$root/preview-workspace"
+mkdir "$preview_workspace"
+cp "$root/before.expected" "$preview_workspace/README.md"
+"$binary" edit --preview --format json --workspace "$preview_workspace" --image "$image" \
+  README.md 'Change Status from draft to ready. Preserve the final newline.' \
+  > "$root/preview.json" 2> "$root/preview.log"
+if ! cmp -s "$root/before.expected" "$preview_workspace/README.md"; then
+  printf 'preview changed the project file; evidence: %s\n' "$root" >&2
+  exit 1
+fi
+before_digest="$(python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); assert p["schema"]=="mirage.edit-preview/v1" and p["diff"]; print(p["before_sha256"])' "$root/preview.json")"
+after_digest="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["after_sha256"])' "$root/preview.json")"
+"$binary" edit --yes --format json --workspace "$preview_workspace" --image "$image" \
+  --expect-before-sha256 "$before_digest" --expect-after-sha256 "$after_digest" \
+  README.md 'Change Status from draft to ready. Preserve the final newline.' \
+  > "$root/preview-apply.json" 2> "$root/preview-apply.log"
+if ! cmp -s "$root/after.expected" "$preview_workspace/README.md"; then
+  printf 'approved preview did not commit expected content; evidence: %s\n' "$root" >&2
+  exit 1
+fi
+cp "$root/before.expected" "$preview_workspace/README.md"
+printf 'Status: stale\n' > "$preview_workspace/README.md"
+set +e
+"$binary" edit --yes --workspace "$preview_workspace" --image "$image" \
+  --expect-before-sha256 "$before_digest" --expect-after-sha256 "$after_digest" \
+  README.md 'Change Status from draft to ready. Preserve the final newline.' \
+  > "$root/stale-reject.log" 2>&1
+stale_exit=$?
+set -e
+if [[ "$stale_exit" -eq 0 ]] || ! grep -Fq 'source file does not match the expected SHA-256 digest' "$root/stale-reject.log" || \
+   [[ "$(cat "$preview_workspace/README.md")" != 'Status: stale' ]]; then
+  printf 'stale-source rejection did not fail closed; evidence: %s\n' "$root" >&2
+  exit 1
+fi
 printf 'review acceptance passed; evidence: %s\n' "$root"

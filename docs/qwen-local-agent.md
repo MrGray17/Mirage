@@ -154,10 +154,13 @@ replacements. Append and the more flexible action schema remain
 available only through the advanced command. The interactive review shows the
 verified changed lines before the real file is committed. `--yes` deliberately
 commits without that review and is unsuitable when a wrong edit would matter.
-For scripts that know the desired complete file bytes, pass
-`--expect-after-sha256 sha256:<64 lowercase hex>` with `--yes`. MIRAGE rejects
-a different proposal before the real file changes. The MCP write tool requires
-this digest for every edit because it cannot show an interactive diff.
+For scripts and any MCP harness, `mirage edit --preview --format json <file>
+<task>` returns a verified escaped diff and `before_sha256`/`after_sha256`
+without committing. After showing the diff and obtaining approval, run the same
+edit with `--yes --expect-before-sha256 <before_sha256>
+--expect-after-sha256 <after_sha256>`. MIRAGE reruns Qwen and rejects a stale
+source or different proposal before the real file changes. The MCP tools expose
+this as `mirage_preview_edit` followed by `mirage_edit_file`.
 A single run still cannot create files or edit multiple files. The Qwen agent's
 batch mode means multiple exact replacements **within that one file**, not a
 multi-file transaction.

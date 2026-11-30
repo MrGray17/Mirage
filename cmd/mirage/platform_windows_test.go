@@ -215,6 +215,7 @@ func TestWindowsEditTranslatesExplicitWorkspaceAndPreservesImageFlags(t *testing
 	args := []string{
 		"--timeout", "2m",
 		"--format", "json",
+		"--expect-before-sha256", "sha256:" + strings.Repeat("b", 64),
 		"--expect-after-sha256", "sha256:" + strings.Repeat("a", 64),
 		"--yes",
 		"--workspace", "C:\\Projects\\Mirage",
@@ -230,12 +231,13 @@ func TestWindowsEditTranslatesExplicitWorkspaceAndPreservesImageFlags(t *testing
 	want := []string{
 		"--timeout", "2m",
 		"--format", "json",
+		"--expect-before-sha256", "sha256:" + strings.Repeat("b", 64),
 		"--expect-after-sha256", "sha256:" + strings.Repeat("a", 64),
 		"--yes",
 		"--workspace", "/mnt/c/Projects/Mirage",
 		"--output-dir", "/mnt/c/current-directory/.mirage-evidence",
-		"--image", args[12],
-		"--helper-image", args[14],
+		"--image", args[14],
+		"--helper-image", args[16],
 		"README.md", "Fix the introduction",
 	}
 	if !reflect.DeepEqual(got, want) {

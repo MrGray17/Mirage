@@ -126,22 +126,24 @@ func printQuickEditHelp(writer io.Writer) {
 	fmt.Fprintln(writer, "  mirage edit [options] <file> <task>")
 	fmt.Fprintln(writer, "  MIRAGE_QWEN_IMAGE=<registry/image@sha256:digest> configures the Qwen agent image.")
 	fmt.Fprintln(writer, "  The target must be one existing regular file inside --workspace.")
-	fmt.Fprintln(writer, "  Options: --workspace, --image, --helper-image, --timeout, --format, --output-dir, --policy, --open, --expect-after-sha256, --yes")
+	fmt.Fprintln(writer, "  Options: --workspace, --image, --helper-image, --timeout, --format, --output-dir, --policy, --open, --preview, --expect-before-sha256, --expect-after-sha256, --yes")
 }
 
 type quickEditPlan struct {
-	Workspace           string
-	File                string
-	Task                string
-	Image               string
-	Helper              string
-	Timeout             time.Duration
-	Format              string
-	OutputDir           string
-	Policy              string
-	Open                bool
-	Yes                 bool
-	ExpectedAfterDigest string
+	Workspace            string
+	File                 string
+	Task                 string
+	Image                string
+	Helper               string
+	Timeout              time.Duration
+	Format               string
+	OutputDir            string
+	Policy               string
+	Open                 bool
+	Yes                  bool
+	Preview              bool
+	ExpectedBeforeDigest string
+	ExpectedAfterDigest  string
 }
 
 func isDigestPinnedImageReference(reference string) bool {
@@ -185,6 +187,8 @@ func parseQuickEditPlan(args []string) (quickEditPlan, error) {
 	policyPath := flags.String("policy", "", "trusted operator write policy JSON outside the workspace")
 	open := flags.Bool("open", false, "open the verified Observatory after the run")
 	yes := flags.Bool("yes", false, "skip the launch and verified-change confirmation prompts")
+	preview := flags.Bool("preview", false, "propose a verified edit without changing the project workspace")
+	expectedBefore := flags.String("expect-before-sha256", "", "commit only if the source file has this exact sha256:<64 lowercase hex> digest")
 	expectedAfter := flags.String("expect-after-sha256", "", "commit only if the proposed file has this exact sha256:<64 lowercase hex> digest")
 	if err := flags.Parse(args); err != nil {
 		return quickEditPlan{}, err
@@ -207,6 +211,12 @@ func parseQuickEditPlan(args []string) (quickEditPlan, error) {
 	}
 	if *expectedAfter != "" && !validSHA256Digest(*expectedAfter) {
 		return quickEditPlan{}, errors.New("--expect-after-sha256 must be sha256: followed by 64 lowercase hexadecimal characters")
+	}
+	if *expectedBefore != "" && !validSHA256Digest(*expectedBefore) {
+		return quickEditPlan{}, errors.New("--expect-before-sha256 must be sha256: followed by 64 lowercase hexadecimal characters")
+	}
+	if *preview && (*expectedBefore != "" || *expectedAfter != "" || *yes || *open) {
+		return quickEditPlan{}, errors.New("--preview cannot be combined with --yes, --open, or expected digests")
 	}
 	if strings.TrimSpace(*outputDir) != "" && strings.TrimSpace(*outputDir) == strings.TrimSpace(*workspaceRoot) {
 		return quickEditPlan{}, errors.New("--output-dir must be separate from the project workspace")
@@ -236,8 +246,9 @@ func parseQuickEditPlan(args []string) (quickEditPlan, error) {
 	return quickEditPlan{
 		Workspace: workspaceReal, File: file, Task: task, Image: strings.TrimSpace(*image),
 		Helper: strings.TrimSpace(*helper), Timeout: *timeout, Format: *format,
-		OutputDir: strings.TrimSpace(*outputDir), Policy: *policyPath, Open: *open, Yes: *yes,
-		ExpectedAfterDigest: *expectedAfter,
+		OutputDir: strings.TrimSpace(*outputDir), Policy: *policyPath, Open: *open, Yes: *yes, Preview: *preview,
+		ExpectedBeforeDigest: *expectedBefore,
+		ExpectedAfterDigest:  *expectedAfter,
 	}, nil
 }
 
@@ -336,6 +347,9 @@ func runQuickEditContext(ctx context.Context, args []string, stdout, stderr io.W
 		}
 		return err
 	}
+	if plan.Preview {
+		return runAgentContextWithReview(ctx, plan.agentArgs(), stdout, stderr, &editReview{resource: "/workspace/" + plan.File, preview: true})
+	}
 	if !plan.Yes {
 		input := bufio.NewReader(os.Stdin)
 		confirmed, err := confirmQuickEdit(input, stderr, plan)
@@ -346,10 +360,10 @@ func runQuickEditContext(ctx context.Context, args []string, stdout, stderr io.W
 			fmt.Fprintln(stderr, "Cancelled. The project workspace was not changed.")
 			return nil
 		}
-		return runAgentContextWithReview(ctx, plan.agentArgs(), stdout, stderr, &editReview{input: input, resource: "/workspace/" + plan.File, expectedAfterDigest: plan.ExpectedAfterDigest})
+		return runAgentContextWithReview(ctx, plan.agentArgs(), stdout, stderr, &editReview{input: input, resource: "/workspace/" + plan.File, expectedBeforeDigest: plan.ExpectedBeforeDigest, expectedAfterDigest: plan.ExpectedAfterDigest})
 	}
-	if plan.ExpectedAfterDigest != "" {
-		return runAgentContextWithReview(ctx, plan.agentArgs(), stdout, stderr, &editReview{resource: "/workspace/" + plan.File, expectedAfterDigest: plan.ExpectedAfterDigest})
+	if plan.ExpectedBeforeDigest != "" || plan.ExpectedAfterDigest != "" {
+		return runAgentContextWithReview(ctx, plan.agentArgs(), stdout, stderr, &editReview{resource: "/workspace/" + plan.File, expectedBeforeDigest: plan.ExpectedBeforeDigest, expectedAfterDigest: plan.ExpectedAfterDigest})
 	}
 	return runAgentContext(ctx, plan.agentArgs(), stdout, stderr)
 }
@@ -1149,6 +1163,12 @@ func runAgentContextWithReview(parent context.Context, args []string, stdout, st
 	if err != nil {
 		return errors.Join(err, closeBroker())
 	}
+	if review != nil && review.expectedBeforeDigest != "" {
+		beforeDigest, digestErr := reviewBaselineDigest(review.resource, binding.DisposableBaseline())
+		if digestErr != nil || beforeDigest != review.expectedBeforeDigest {
+			return errors.Join(errors.New("source file does not match the expected SHA-256 digest; project workspace unchanged"), digestErr, closeBroker())
+		}
+	}
 	manifest, err := hostileruntime.NewRunManifest(contract, binding, launcher, time.Now)
 	if err != nil {
 		return errors.Join(err, closeBroker())
@@ -1309,6 +1329,21 @@ func runAgentContextWithReview(parent context.Context, args []string, stdout, st
 		}
 	} else {
 		if review != nil {
+			if review.preview {
+				preview, previewErr := buildVerifiedEditPreview(review.resource, binding.DisposableBaseline(), plan)
+				if previewErr != nil {
+					return errors.Join(previewErr, lifecycle.Reject(), cleanupAgentRuntime(lifecycle, disposable, closeBroker))
+				}
+				preview.Workspace = disposable.RealWorkspace()
+				if err := errors.Join(lifecycle.Reject(), cleanupAgentRuntime(lifecycle, disposable, closeBroker)); err != nil {
+					return err
+				}
+				if *format == "json" {
+					return json.NewEncoder(stdout).Encode(preview)
+				}
+				_, err := io.WriteString(stdout, preview.Diff)
+				return err
+			}
 			if review.expectedAfterDigest != "" {
 				changes := plan.Mutations()
 				if len(changes) != 1 || changes[0].Resource != review.resource || changes[0].AfterDigest != review.expectedAfterDigest {
