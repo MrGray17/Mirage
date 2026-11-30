@@ -42,8 +42,8 @@ symlink components, including links that resolve elsewhere inside the workspace.
 driver, file and transcript sizes are bounded, and malformed or repeated
 actions fail closed.
 
-The candidate agent image uses `--target-full` from the easy `mirage edit`
-command. The current published image retains the exact batch path. For a
+The published agent image uses `--target-full` from the easy `mirage edit`
+command. The older image retains the exact batch path. For a
 file no larger than 1 KiB, the driver performs the list and read actions,
 requests complete updated content from Qwen, then applies that content as one
 exact replacement. This keeps the same four completed-action evidence records
@@ -146,10 +146,10 @@ Useful options include `--workspace`, `--image`, `--helper-image`,
 The first positional argument is the one existing regular file the contract
 authorizes; the remaining arguments form the task. Paths must be relative to
 the workspace, and symbolic links or paths escaping the workspace are refused.
-A quick edit with the candidate image of a file up to 1 KiB asks the local model
+A quick edit with the current image of a file up to 1 KiB asks the local model
 for complete updated content, then applies it as one exact replacement in the
 disposable workspace. The model response is bounded to 2 KiB. Larger files and
-the current published image use the existing bounded batch of exact
+the older published image use the existing bounded batch of exact
 replacements. Append and the more flexible action schema remain
 available only through the advanced command. The interactive review shows the
 verified changed lines before the real file is committed. `--yes` deliberately

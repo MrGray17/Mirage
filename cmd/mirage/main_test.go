@@ -439,9 +439,13 @@ func TestQuickEditUsesWholeFileModeOnlyForMatchingAgentDigest(t *testing.T) {
 	if args := strings.Join(plan.agentArgs(), " "); !strings.Contains(args, "--target-full README.md") {
 		t.Fatalf("candidate image did not select its supported mode: %s", args)
 	}
-	plan.Image = defaultQwenImage
+	plan.Image = "ghcr.io/mrgray17/mirage-qwen-agent@sha256:00351657c03b8cf19302b36ea554420418751cfcfe0f4aad1077085231a3faf6"
 	if args := strings.Join(plan.agentArgs(), " "); !strings.Contains(args, "--target-exact README.md") {
-		t.Fatalf("released image selected unsupported mode: %s", args)
+		t.Fatalf("legacy image selected unsupported mode: %s", args)
+	}
+	plan.Image = defaultQwenImage
+	if args := strings.Join(plan.agentArgs(), " "); !strings.Contains(args, "--target-full README.md") {
+		t.Fatalf("published default did not select its supported mode: %s", args)
 	}
 }
 

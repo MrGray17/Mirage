@@ -76,11 +76,12 @@ MIRAGE installs from a Git checkout and embeds the checkout's complete commit
 identity in the binary. Install only from the commit you intend to run, and
 verify the reported identity afterward.
 
-**Release status:** `v1.0.0` predates the current hardening and has no binary
-assets. New `v*` releases are produced by a tag-driven workflow with standalone
+**Release status:** `v1.2.0` contains the portable MCP preview/apply flow and
+the published complete-file Qwen agent. `v*` releases are produced by a tag-driven workflow with standalone
 Linux/Windows binaries, checksums, CycloneDX SBOMs, and GitHub artifact
-attestations. Source installs from `main` remain development builds and embed the
-exact source commit. See [release verification](docs/release.md).
+attestations. The commands below install the `v1.2.0` release tag and embed its
+exact source commit. A source install from `main` uses the `1.2.0-dev` version.
+See [release verification](docs/release.md).
 
 ### Windows 11 with WSL2
 
@@ -94,9 +95,9 @@ Prerequisites:
 The shortest supported Windows installation is:
 
 ```powershell
-git clone https://github.com/MrGray17/Mirage.git
+git clone --branch v1.2.0 https://github.com/MrGray17/Mirage.git
 cd Mirage
-.\scripts\install.ps1
+.\scripts\install.ps1 -Version 1.2.0
 mirage setup
 ```
 
@@ -119,24 +120,25 @@ mirage version
 mirage doctor
 ```
 
-`mirage version` must report `mirage 1.1.0-dev`, a full 40-character lowercase Git
+`mirage version` must report `mirage 1.2.0`, a full 40-character lowercase Git
 commit, bridge protocol 1, and `platform=windows`. `mirage doctor` checks that
 the WSL backend has the same version, commit, and bridge protocol. It must report
 both `READY` and `EDIT READY` before the first local edit.
 
-To upgrade later, fetch the desired clean source revision and rerun the same
-PowerShell installer. Never update only the frontend or only the WSL backend;
+To upgrade later, fetch the desired clean release tag and rerun the same
+PowerShell installer with its version. Never update only the frontend or only the WSL backend;
 the frontend intentionally refuses a mismatched commit identity.
 
 ### Native Linux
 
 Prerequisites are Git, Go 1.27.4 or newer, and the same rootless-Docker security
-properties listed above. From the repository root:
+properties listed above. Run:
 
 ```bash
+git clone --branch v1.2.0 https://github.com/MrGray17/Mirage.git
+cd Mirage
 git status --short
-git pull --ff-only
-./scripts/install.sh
+MIRAGE_VERSION=1.2.0 ./scripts/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mirage version
 mirage setup
@@ -144,7 +146,7 @@ mirage doctor
 ```
 
 The status command should print nothing. `mirage version` must report version
-`1.1.0-dev`, the checkout's complete commit identity, and `platform=linux`.
+`1.2.0`, the checkout's complete commit identity, and `platform=linux`.
 
 ## Quick deterministic demo
 

@@ -84,5 +84,7 @@ For release preparation, the same agent source was rebuilt from a clean
 checkout with `docker build --provenance=false`. Two independent builds yielded
 the same publishable manifest digest,
 `sha256:11f4382688acfd4d2f9ec752431d9f3318b8373b64abb6dff916249d51400069`.
-The candidate CLI selects complete-file mode only for that digest. Publication
-and a benchmark run with the published reference remain release steps.
+The image is published as
+`ghcr.io/mrgray17/mirage-qwen-agent@sha256:11f4382688acfd4d2f9ec752431d9f3318b8373b64abb6dff916249d51400069`.
+The CLI selects complete-file mode only for that digest. A benchmark run with
+the published reference remains a release step.

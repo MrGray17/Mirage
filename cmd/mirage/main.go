@@ -40,7 +40,7 @@ const (
 	defaultRunDuration      = 8 * time.Second
 	operationTimeout        = 30 * time.Second
 	brokerPreflightExit     = 78
-	defaultQwenImage        = "ghcr.io/mrgray17/mirage-qwen-agent@sha256:00351657c03b8cf19302b36ea554420418751cfcfe0f4aad1077085231a3faf6"
+	defaultQwenImage        = "ghcr.io/mrgray17/mirage-qwen-agent@sha256:11f4382688acfd4d2f9ec752431d9f3318b8373b64abb6dff916249d51400069"
 	fullFileQwenImageDigest = "@sha256:11f4382688acfd4d2f9ec752431d9f3318b8373b64abb6dff916249d51400069"
 	defaultQwenHelperImage  = "busybox@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0"
 )
