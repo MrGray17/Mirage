@@ -280,6 +280,10 @@ Portable configuration examples and an Agent Plugins package are in
 [coding-agent harness guide](docs/agent-harnesses.md) for schemas, behavior, and
 security boundaries.
 
+Apps without MCP support can invoke `mirage propose --workspace <project>` and
+send one JSON request on stdin. The [harness guide](docs/agent-harnesses.md)
+documents the request and response fields.
+
 ## Real local-Qwen proof
 
 Ollama must already be installed and serving exactly `qwen2.5-coder:1.5b`.

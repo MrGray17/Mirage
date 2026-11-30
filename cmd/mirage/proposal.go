@@ -48,6 +48,10 @@ func runProposalContext(ctx context.Context, args []string, stdin io.Reader, std
 	flags.SetOutput(io.Discard)
 	root := flags.String("workspace", ".", "project directory")
 	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = io.WriteString(stdout, "Usage: mirage propose [--workspace DIR] < request.json\n\nReads one JSON proposal from stdin and writes one JSON result. Use mode=preview before mode=apply; apply requires approval and the preview hashes.\n")
+			return nil
+		}
 		return err
 	}
 	if flags.NArg() != 0 {
@@ -127,7 +131,9 @@ func processProposal(ctx context.Context, root string, request proposalRequest) 
 		return proposalResult{}, err
 	}
 	written, writeErr := io.WriteString(file, request.Content)
-	if writeErr == nil && written != len(request.Content) { writeErr = io.ErrShortWrite }
+	if writeErr == nil && written != len(request.Content) {
+		writeErr = io.ErrShortWrite
+	}
 	closeErr := file.Close()
 	rootCloseErr := fileRoot.Close()
 	if err := errors.Join(writeErr, closeErr, rootCloseErr); err != nil {

@@ -28,6 +28,14 @@ Any MCP client can start Mirage with this stdio command:
 mirage mcp
 ```
 
+Apps without MCP support can call the same path through
+`mirage propose --workspace <project>`, passing one JSON object on stdin. For
+preview, send `{"mode":"preview","file":"note.txt","content":"new text\n"}`.
+For apply, repeat the file and content with `"mode":"apply"`,
+`"approved":true`, and `"before_sha256"`, `"after_sha256"`, and `"plan_hash"`
+from the preview result. The CLI writes one JSON `mirage.external-proposal/v1`
+result on stdout; `outcome` is `PREVIEW` or `COMMITTED`.
+
 Common CLI registrations are:
 
 ```text
