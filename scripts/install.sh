@@ -61,7 +61,7 @@ if ! git -C "$repo_root" archive --format=tar "$commit" | tar -xf - -C "$source_
   exit 1
 fi
 
-version="${MIRAGE_VERSION:-1.2.0-dev}"
+version="${MIRAGE_VERSION:-1.3.1-dev}"
 mkdir -p -- "$install_root"
 target="$install_root/mirage"
 if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
@@ -115,5 +115,7 @@ if [[ "$first_install" == true ]]; then
 fi
 case ":${PATH}:" in
   *":${install_root}:"*) ;;
-  *) echo "Add $install_root to PATH, then run: mirage setup" ;;
+  *) echo "Add $install_root to PATH." ;;
 esac
+echo "Connect your coding agent with: mirage mcp"
+echo "For the sandboxed demo or local Qwen edit path, run: mirage setup"
