@@ -76,11 +76,11 @@ MIRAGE installs from a Git checkout and embeds the checkout's complete commit
 identity in the binary. Install only from the commit you intend to run, and
 verify the reported identity afterward.
 
-**Release status:** `v1.3.1` includes model-neutral proposal tools alongside the
+**Release status:** `v1.3.2` includes model-neutral proposal tools alongside the
 published local Qwen agent. `v*` releases are produced by a tag-driven workflow with standalone
 Linux/Windows binaries, checksums, CycloneDX SBOMs, and GitHub artifact
-attestations. The commands below install the `v1.3.1` release tag and embed its
-exact source commit. A source install from `main` uses the `1.3.1-dev` version.
+attestations. The commands below install the `v1.3.2` release tag and embed its
+exact source commit. A source install from `main` uses the `1.3.2-dev` version.
 See [release verification](docs/release.md).
 
 ### Windows 11 with WSL2
@@ -99,9 +99,9 @@ frontend and matching WSL backend.
 The shortest supported Windows installation is:
 
 ```powershell
-git clone --branch v1.3.1 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.3.2 https://github.com/MrGray17/Mirage.git
 cd Mirage
-.\scripts\install.ps1 -Version 1.3.1
+.\scripts\install.ps1 -Version 1.3.2
 mirage setup
 ```
 
@@ -127,7 +127,7 @@ mirage version
 mirage doctor
 ```
 
-`mirage version` must report `mirage 1.3.1`, a full 40-character lowercase Git
+`mirage version` must report `mirage 1.3.2`, a full 40-character lowercase Git
 commit, bridge protocol 1, and `platform=windows`. `mirage doctor` checks that
 the WSL backend has the same version, commit, and bridge protocol. It must report
 both `READY` and `EDIT READY` before the first local edit.
@@ -143,10 +143,10 @@ demo and local Qwen edit path also need the rootless-Docker security properties
 listed above. Run:
 
 ```bash
-git clone --branch v1.3.1 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.3.2 https://github.com/MrGray17/Mirage.git
 cd Mirage
 git status --short
-MIRAGE_VERSION=1.3.1 ./scripts/install.sh
+MIRAGE_VERSION=1.3.2 ./scripts/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mirage version
 mirage setup
@@ -157,7 +157,7 @@ For model-neutral MCP proposals alone, the Linux installer is enough;
 `mirage setup` and `mirage doctor` check the separate Docker and Qwen runtime.
 
 The status command should print nothing. `mirage version` must report version
-`1.3.1`, the checkout's complete commit identity, and `platform=linux`.
+`1.3.2`, the checkout's complete commit identity, and `platform=linux`.
 
 ## Quick deterministic demo
 
