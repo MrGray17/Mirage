@@ -76,11 +76,12 @@ MIRAGE installs from a Git checkout and embeds the checkout's complete commit
 identity in the binary. Install only from the commit you intend to run, and
 verify the reported identity afterward.
 
-**Release status:** `v1.3.2` includes model-neutral proposal tools alongside the
-published local Qwen agent. `v*` releases are produced by a tag-driven workflow with standalone
+**Release status:** `v1.4.0` adds coding-agent plugins for the model-neutral
+proposal tools. The local Qwen agent remains available separately. `v*`
+releases are produced by a tag-driven workflow with standalone
 Linux/Windows binaries, checksums, CycloneDX SBOMs, and GitHub artifact
-attestations. The commands below install the `v1.3.2` release tag and embed its
-exact source commit. A source install from `main` uses the `1.3.2-dev` version.
+attestations. The commands below install the `v1.4.0` release tag and embed its
+exact source commit. A source install from `main` uses the `1.4.0-dev` version.
 See [release verification](docs/release.md).
 
 ### Windows 11 with WSL2
@@ -89,8 +90,9 @@ Prerequisites:
 
 - Git and Go 1.27.4 or newer on Windows;
 - WSL2 with an Ubuntu distribution;
-- rootless Docker inside Ubuntu, using cgroup v2, the `systemd` cgroup driver,
-  delegated CPU/memory/PID controllers, and built-in seccomp.
+- rootless Docker inside Ubuntu for the optional sandboxed demo and local Qwen
+  edit path, using cgroup v2, the `systemd` cgroup driver, delegated
+  CPU/memory/PID controllers, and built-in seccomp.
 
 Docker and Ollama are needed for Mirage's sandboxed demo and local Qwen edit
 path. The model-neutral MCP proposal tools only need the installed Mirage
@@ -99,13 +101,12 @@ frontend and matching WSL backend.
 The shortest supported Windows installation is:
 
 ```powershell
-git clone --branch v1.3.2 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.4.0 https://github.com/MrGray17/Mirage.git
 cd Mirage
-.\scripts\install.ps1 -Version 1.3.2
-mirage setup
+.\scripts\install.ps1 -Version 1.4.0
 ```
 
-For model-neutral MCP proposals alone, the installer is enough; `mirage setup`
+For model-neutral plugin proposals, the installer is enough. `mirage setup`
 prepares the separate sandboxed demo and local Qwen path.
 
 The installer selects `Ubuntu` automatically when possible; use
@@ -127,7 +128,7 @@ mirage version
 mirage doctor
 ```
 
-`mirage version` must report `mirage 1.3.2`, a full 40-character lowercase Git
+`mirage version` must report `mirage 1.4.0`, a full 40-character lowercase Git
 commit, bridge protocol 1, and `platform=windows`. `mirage doctor` checks that
 the WSL backend has the same version, commit, and bridge protocol. It must report
 both `READY` and `EDIT READY` before the first local edit.
@@ -143,21 +144,19 @@ demo and local Qwen edit path also need the rootless-Docker security properties
 listed above. Run:
 
 ```bash
-git clone --branch v1.3.2 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.4.0 https://github.com/MrGray17/Mirage.git
 cd Mirage
 git status --short
-MIRAGE_VERSION=1.3.2 ./scripts/install.sh
+MIRAGE_VERSION=1.4.0 ./scripts/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mirage version
-mirage setup
-mirage doctor
 ```
 
-For model-neutral MCP proposals alone, the Linux installer is enough;
+For model-neutral plugin proposals, the Linux installer is enough;
 `mirage setup` and `mirage doctor` check the separate Docker and Qwen runtime.
 
 The status command should print nothing. `mirage version` must report version
-`1.3.2`, the checkout's complete commit identity, and `platform=linux`.
+`1.4.0`, the checkout's complete commit identity, and `platform=linux`.
 
 ## Quick deterministic demo
 
@@ -235,16 +234,26 @@ The public official Qwen runtime and helper are immutable built-in defaults;
 with `MIRAGE_QWEN_IMAGE` or `--image`, but overrides must use an immutable
 `name@sha256:digest`. The exact model is fixed and there is no silent fallback.
 
-## Use Mirage from Claude Code, Codex, OpenCode, or any MCP client
+## Use Mirage as a coding-agent plugin
 
-Mirage includes a local stdio MCP server. Register the installed executable
-once with the coding-agent CLI you use:
+Install the Mirage executable first using the Windows or Linux instructions
+above. Then install the plugin for your coding agent:
 
-```text
-claude mcp add --transport stdio --scope user mirage -- mirage mcp
-codex mcp add mirage -- mirage mcp
-opencode mcp add mirage --global -- mirage mcp
-```
+| App | Install command |
+| --- | --- |
+| Codex | `codex plugin marketplace add MrGray17/Mirage --ref v1.4.0` then `codex plugin add mirage@mirage-marketplace` |
+| Claude Code | `claude plugin marketplace add MrGray17/Mirage` then `claude plugin install mirage@mirage-marketplace` |
+| OpenCode 2 | `opencode plugin add 'github:MrGray17/Mirage#v1.4.0::path:integrations/opencode-plugin'` |
+
+Restart the coding agent after installation. Ask it to use Mirage to edit one
+existing text file; in Codex or Claude Code, you can explicitly invoke the
+`mirage:edit` skill. The plugin starts the installed `mirage mcp` command and
+does not install the executable itself. It uses the model already selected in
+your app, whether that is a GPT, Claude, or another model.
+
+For another MCP client, register the stdio command `mirage mcp`. For an app
+without plugin or MCP support, use the JSON CLI described in the
+[harness guide](docs/agent-harnesses.md).
 
 The server exposes six tools. For a harness using any model, use the proposal pair:
 

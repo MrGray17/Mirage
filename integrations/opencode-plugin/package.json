@@ -1,0 +1,15 @@
+{
+  "name": "mirage-opencode-plugin",
+  "version": "1.4.0",
+  "description": "Mirage approved file edits for OpenCode",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "files": [
+    "index.ts"
+  ],
+  "dependencies": {
+    "@opencode/plugin": "^2.4.3"
+  }
+}

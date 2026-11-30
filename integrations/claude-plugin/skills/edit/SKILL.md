@@ -1,0 +1,19 @@
+---
+name: edit
+description: Preview and apply an approved single-file change through Mirage with Claude Code's current model.
+---
+
+# Edit with Mirage
+
+Read the one existing regular text file the user wants changed. Prepare its
+complete updated UTF-8 content. Call `mirage_preview_proposal` with the
+relative `file`, complete `content`, and project `workspace`.
+
+Show the escaped diff and wait for explicit approval of that exact change.
+Then call `mirage_apply_proposal` with the same file, content, and workspace;
+the preview's `before_sha256`, `after_sha256`, and `plan_hash`; and
+`approved: true`. If the workspace or content changed, make a new preview.
+
+Use Mirage for the write instead of Claude Code's other write tools. This
+proposal path accepts one existing UTF-8 file up to 256 KiB. It does not call
+Qwen, create a Qwen receipt, or sandbox Claude Code's model.

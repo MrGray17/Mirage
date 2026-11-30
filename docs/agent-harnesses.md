@@ -20,7 +20,24 @@ mirage doctor
 `EDIT READY` reports readiness for the local Qwen path. It is not required for
 the proposal tools.
 
-## Connect a harness
+## Install a plugin
+
+After installing the Mirage executable, install the plugin for your app:
+
+```text
+Codex:      codex plugin marketplace add MrGray17/Mirage --ref v1.4.0
+            codex plugin add mirage@mirage-marketplace
+Claude Code: claude plugin marketplace add MrGray17/Mirage
+             claude plugin install mirage@mirage-marketplace
+OpenCode 2: opencode plugin add 'github:MrGray17/Mirage#v1.4.0::path:integrations/opencode-plugin'
+```
+
+Restart the app. In Codex or Claude Code, ask for the `mirage:edit` skill to
+edit one existing file. The plugin starts the local Mirage MCP server. The
+OpenCode plugin registers that server through its MCP transform. None of the
+plugins bundles the Mirage executable or chooses a model for the user.
+
+## Connect another harness
 
 Any MCP client can start Mirage with this stdio command:
 
@@ -44,11 +61,11 @@ codex mcp add mirage -- mirage mcp
 opencode mcp add mirage --global -- mirage mcp
 ```
 
-Checked-in configuration examples are available under `integrations/`. A
-portable Agent Plugins package for Codex-compatible clients is under
-`integrations/agent-plugin/`, and a native Claude Code plugin package is under
-`integrations/claude-plugin/`. OpenCode uses its native MCP configuration in
-`integrations/opencode.jsonc`; no JavaScript shim is needed.
+Checked-in configuration examples are available under `integrations/`. The
+Codex, Claude Code, and OpenCode plugin packages are in
+`integrations/agent-plugin/`, `integrations/claude-plugin/`, and
+`integrations/opencode-plugin/`. OpenCode 1 users can use the native MCP
+configuration example in `integrations/opencode.jsonc`.
 
 ## Tools
 

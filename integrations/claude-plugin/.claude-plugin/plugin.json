@@ -1,7 +1,7 @@
 {
   "name": "mirage",
-  "version": "1.0.0",
-  "description": "Transactional, evidence-backed single-file editing through the local Mirage MCP server.",
+  "version": "1.4.0",
+  "description": "Preview and apply an approved single-file edit using the model already running in Claude Code.",
   "author": {
     "name": "Mirage"
   }
