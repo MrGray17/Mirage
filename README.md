@@ -76,11 +76,11 @@ MIRAGE installs from a Git checkout and embeds the checkout's complete commit
 identity in the binary. Install only from the commit you intend to run, and
 verify the reported identity afterward.
 
-**Release status:** `v1.2.0` contains the portable MCP preview/apply flow and
-the published complete-file Qwen agent. `v*` releases are produced by a tag-driven workflow with standalone
+**Release status:** `v1.3.0` adds model-neutral proposal tools alongside the
+published local Qwen agent. `v*` releases are produced by a tag-driven workflow with standalone
 Linux/Windows binaries, checksums, CycloneDX SBOMs, and GitHub artifact
-attestations. The commands below install the `v1.2.0` release tag and embed its
-exact source commit. A source install from `main` uses the `1.2.0-dev` version.
+attestations. The commands below install the `v1.3.0` release tag and embed its
+exact source commit. A source install from `main` uses the `1.3.0-dev` version.
 See [release verification](docs/release.md).
 
 ### Windows 11 with WSL2
@@ -92,14 +92,21 @@ Prerequisites:
 - rootless Docker inside Ubuntu, using cgroup v2, the `systemd` cgroup driver,
   delegated CPU/memory/PID controllers, and built-in seccomp.
 
+Docker and Ollama are needed for Mirage's sandboxed demo and local Qwen edit
+path. The model-neutral MCP proposal tools only need the installed Mirage
+frontend and matching WSL backend.
+
 The shortest supported Windows installation is:
 
 ```powershell
-git clone --branch v1.2.0 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.3.0 https://github.com/MrGray17/Mirage.git
 cd Mirage
-.\scripts\install.ps1 -Version 1.2.0
+.\scripts\install.ps1 -Version 1.3.0
 mirage setup
 ```
+
+For model-neutral MCP proposals alone, the installer is enough; `mirage setup`
+prepares the separate sandboxed demo and local Qwen path.
 
 The installer selects `Ubuntu` automatically when possible; use
 `-Distribution <name>` only when several WSL distributions make the choice
@@ -120,7 +127,7 @@ mirage version
 mirage doctor
 ```
 
-`mirage version` must report `mirage 1.2.0`, a full 40-character lowercase Git
+`mirage version` must report `mirage 1.3.0`, a full 40-character lowercase Git
 commit, bridge protocol 1, and `platform=windows`. `mirage doctor` checks that
 the WSL backend has the same version, commit, and bridge protocol. It must report
 both `READY` and `EDIT READY` before the first local edit.
@@ -131,22 +138,26 @@ the frontend intentionally refuses a mismatched commit identity.
 
 ### Native Linux
 
-Prerequisites are Git, Go 1.27.4 or newer, and the same rootless-Docker security
-properties listed above. Run:
+Prerequisites for installation are Git and Go 1.27.4 or newer. The sandboxed
+demo and local Qwen edit path also need the rootless-Docker security properties
+listed above. Run:
 
 ```bash
-git clone --branch v1.2.0 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.3.0 https://github.com/MrGray17/Mirage.git
 cd Mirage
 git status --short
-MIRAGE_VERSION=1.2.0 ./scripts/install.sh
+MIRAGE_VERSION=1.3.0 ./scripts/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mirage version
 mirage setup
 mirage doctor
 ```
 
+For model-neutral MCP proposals alone, the Linux installer is enough;
+`mirage setup` and `mirage doctor` check the separate Docker and Qwen runtime.
+
 The status command should print nothing. `mirage version` must report version
-`1.2.0`, the checkout's complete commit identity, and `platform=linux`.
+`1.3.0`, the checkout's complete commit identity, and `platform=linux`.
 
 ## Quick deterministic demo
 
@@ -235,7 +246,19 @@ codex mcp add mirage -- mirage mcp
 opencode mcp add mirage --global -- mirage mcp
 ```
 
-The server exposes four tools:
+The server exposes six tools. For a harness using any model, use the proposal pair:
+
+- `mirage_preview_proposal` accepts the complete file text proposed by the
+  model already running in your harness, and returns an escaped diff and hashes;
+- `mirage_apply_proposal` commits that exact text after approval and hash checks.
+
+These tools do not call a model inside Mirage. They require no Ollama model.
+Mirage checks a bounded project snapshot, restricts the edit to one existing
+regular file, and applies the approved bytes with a durable transaction. The
+harness remains responsible for its own model execution and for using Mirage
+instead of its other write tools.
+
+The other tools are:
 
 - `mirage_doctor` checks runtime and edit readiness;
 - `mirage_preview_edit` runs the agent in a disposable workspace and returns a
@@ -244,7 +267,7 @@ The server exposes four tools:
   when its source and final bytes match the preview digests;
 - `mirage_verify_receipt` independently verifies a Mirage receipt.
 
-Show the preview diff to the user. After approval, send the same file, task,
+For the optional local Qwen edit pair, show the preview diff to the user. After approval, send the same file, task,
 workspace, `before_sha256` as `expected_before_sha256`, and `after_sha256` as
 `expected_after_sha256`, with `approved: true`. The write tool reruns Qwen and
 refuses to commit if the source changed or the new proposal differs. It is marked as a destructive MCP tool

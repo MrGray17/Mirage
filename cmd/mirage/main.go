@@ -64,6 +64,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runLab(args[1:], stdout, stderr)
 	case "mcp":
 		return runMCP(args[1:], stdout, stderr)
+	case "propose":
+		return runProposal(args[1:], os.Stdin, stdout)
 	case "run":
 		if len(args) == 1 || strings.HasPrefix(args[1], "-") {
 			return runPublicDemo(demo.ScenarioMalicious, args[1:], stdout, stderr)

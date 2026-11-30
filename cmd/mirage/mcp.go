@@ -22,6 +22,7 @@ var errMCPOutputOverflow = errors.New("Mirage command output exceeded the 1 MiB 
 type mcpCommandRunner func(args []string, stdout, stderr io.Writer) error
 
 type mcpContextCommandRunner func(context.Context, []string, io.Writer, io.Writer) error
+type mcpProposalRunner func(context.Context, []string, io.Reader, io.Writer, io.Writer) error
 
 type mcpDoctorInput struct{}
 
@@ -46,6 +47,16 @@ type mcpVerifyInput struct {
 	Receipt string `json:"receipt" jsonschema:"path to one Mirage receipt JSON file"`
 }
 
+type mcpProposalInput struct {
+	File         string `json:"file" jsonschema:"canonical relative path to one existing regular file"`
+	Content      string `json:"content" jsonschema:"complete UTF-8 file text proposed by the model running in this harness; maximum 256 KiB"`
+	Workspace    string `json:"workspace,omitempty" jsonschema:"project directory; defaults to server working directory"`
+	BeforeSHA256 string `json:"before_sha256,omitempty" jsonschema:"source digest from the approved proposal preview"`
+	AfterSHA256  string `json:"after_sha256,omitempty" jsonschema:"proposed digest from the approved proposal preview"`
+	PlanHash     string `json:"plan_hash,omitempty" jsonschema:"plan identity from the approved proposal preview"`
+	Approved     bool   `json:"approved,omitempty" jsonschema:"true only after user approval of the exact diff"`
+}
+
 type mcpVerifyOutput struct {
 	Valid    bool   `json:"valid"`
 	Evidence string `json:"evidence"`
@@ -65,7 +76,7 @@ func runMCP(args []string, stdout, stderr io.Writer) error {
 	if flags.NArg() != 0 {
 		return errors.New("usage: mirage mcp")
 	}
-	server := newMirageMCPServerWithContext(runAutomationEntrypointContext)
+	server := newMirageMCPServerWithProposal(runAutomationEntrypointContext, runMCPProposalContext)
 	if err := server.Run(context.Background(), &mcp.StdioTransport{MaxLineLength: 1 << 20}); err != nil {
 		return fmt.Errorf("serve MCP over stdio: %w", err)
 	}
@@ -80,11 +91,63 @@ func newMirageMCPServer(runner mcpCommandRunner) *mcp.Server {
 }
 
 func newMirageMCPServerWithContext(runner mcpContextCommandRunner) *mcp.Server {
+	return newMirageMCPServerWithProposal(runner, runMCPProposalContext)
+}
+
+func newMirageMCPServerWithProposal(runner mcpContextCommandRunner, proposalRunner mcpProposalRunner) *mcp.Server {
 	server := mcp.NewServer(
 		&mcp.Implementation{Name: "mirage", Version: buildinfo.Version},
-		&mcp.ServerOptions{Instructions: "For a file change, call mirage_preview_edit with the exact file and task. Show its escaped diff to the user. After approval, call mirage_edit_file with the same file, task, workspace, and both SHA-256 digests from the preview. Mirage rechecks source and proposed bytes before commit. Never set approved=true unless the user approved that preview."},
+		&mcp.ServerOptions{Instructions: "Use mirage_preview_proposal and mirage_apply_proposal for model-neutral edits: the model already running in this harness supplies complete file text. Show the escaped diff and obtain user approval before apply. Repeat the exact content and preview hashes. The older mirage_preview_edit and mirage_edit_file tools use an optional local Qwen agent. Never set approved=true without approval of the exact diff."},
 	)
 	closed := false
+	proposalCall := func(ctx context.Context, input mcpProposalInput, mode string) (proposalResult, error) {
+		request := proposalRequest{Mode: mode, File: input.File, Content: input.Content, BeforeSHA256: input.BeforeSHA256, AfterSHA256: input.AfterSHA256, PlanHash: input.PlanHash, Approved: input.Approved}
+		encoded, err := json.Marshal(request)
+		if err != nil {
+			return proposalResult{}, err
+		}
+		args := []string{"propose"}
+		if strings.TrimSpace(input.Workspace) != "" {
+			args = append(args, "--workspace", input.Workspace)
+		}
+		var stdout, stderr mcpLimitedBuffer
+		err = proposalRunner(ctx, args, bytes.NewReader(encoded), &stdout, &stderr)
+		if stdout.truncated || stderr.truncated {
+			return proposalResult{}, errMCPOutputOverflow
+		}
+		if err != nil {
+			return proposalResult{}, commandToolError("Mirage proposal failed", err, stderr.Bytes())
+		}
+		var result proposalResult
+		decoder := json.NewDecoder(bytes.NewReader(stdout.Bytes()))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&result); err != nil {
+			return proposalResult{}, err
+		}
+		var trailing any
+		if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+			return proposalResult{}, errors.New("trailing proposal result")
+		}
+		if result.Schema != "mirage.external-proposal/v1" || result.Source != "caller-supplied-content" || result.Preview.validate() != nil {
+			return proposalResult{}, errors.New("invalid proposal result")
+		}
+		if mode == "apply" && result.Outcome != "COMMITTED" {
+			return proposalResult{}, errors.New("proposal was not committed")
+		}
+		if mode == "preview" && result.Outcome != "PREVIEW" {
+			return proposalResult{}, errors.New("proposal preview failed")
+		}
+		return result, nil
+	}
+	mcp.AddTool(server, &mcp.Tool{Name: "mirage_preview_proposal", Title: "Preview a model-neutral file proposal", Description: "Preview exact complete file text supplied by this harness's current model. No local model or project mutation.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: false, OpenWorldHint: &closed}}, func(ctx context.Context, _ *mcp.CallToolRequest, input mcpProposalInput) (*mcp.CallToolResult, proposalResult, error) {
+		result, err := proposalCall(ctx, input, "preview")
+		return nil, result, err
+	})
+	destructive := true
+	mcp.AddTool(server, &mcp.Tool{Name: "mirage_apply_proposal", Title: "Apply an approved model-neutral file proposal", Description: "Commit the same complete file text after user approval and exact preview hash checks. No model is called by Mirage.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &destructive, IdempotentHint: false, OpenWorldHint: &closed}}, func(ctx context.Context, _ *mcp.CallToolRequest, input mcpProposalInput) (*mcp.CallToolResult, proposalResult, error) {
+		result, err := proposalCall(ctx, input, "apply")
+		return nil, result, err
+	})
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "mirage_doctor",
 		Title:       "Check Mirage readiness",
@@ -135,7 +198,6 @@ func newMirageMCPServerWithContext(runner mcpContextCommandRunner) *mcp.Server {
 		return nil, preview, nil
 	})
 
-	destructive := true
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "mirage_edit_file",
 		Title:       "Safely edit one file with Mirage",

@@ -1,0 +1,120 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func TestExternalProposalPreviewApprovalAndConflict(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	target := filepath.Join(root, "note.txt")
+	if err := os.WriteFile(target, []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	request := proposalRequest{Mode: "preview", File: "note.txt", Content: "after\n"}
+	preview, err := processProposal(context.Background(), root, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.Outcome != "PREVIEW" || !strings.Contains(preview.Preview.Diff, "+ \"after\\n\"") {
+		t.Fatalf("preview = %#v", preview)
+	}
+	unchanged, err := os.ReadFile(target)
+	if err != nil || string(unchanged) != "before\n" {
+		t.Fatalf("preview changed file: %q %v", unchanged, err)
+	}
+	request.Mode = "apply"
+	request.BeforeSHA256 = preview.Preview.BeforeSHA256
+	request.AfterSHA256 = preview.Preview.AfterSHA256
+	request.PlanHash = preview.Preview.PlanHash
+	if _, err := processProposal(context.Background(), root, request); err == nil {
+		t.Fatal("missing approval accepted")
+	}
+	request.Approved = true
+	request.Content = "other\n"
+	if _, err := processProposal(context.Background(), root, request); err == nil {
+		t.Fatal("different content accepted")
+	}
+	request.Content = "after\n"
+	if err := os.WriteFile(target, []byte("someone else\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := processProposal(context.Background(), root, request); err == nil {
+		t.Fatal("stale source accepted")
+	}
+	if err := os.WriteFile(target, []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	committed, err := processProposal(context.Background(), root, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if committed.Outcome != "COMMITTED" {
+		t.Fatalf("outcome = %s", committed.Outcome)
+	}
+	actual, err := os.ReadFile(target)
+	if err != nil || string(actual) != "after\n" {
+		t.Fatalf("commit = %q %v", actual, err)
+	}
+}
+
+func TestMCPExternalProposalRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := os.WriteFile(filepath.Join(root, "note.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	session := connectMCPTestClient(t, newMirageMCPServer(func([]string, io.Writer, io.Writer) error { return errors.New("unexpected legacy runner") }))
+	arguments := map[string]any{"file": "note.txt", "content": "two\n", "workspace": root}
+	response, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_preview_proposal", Arguments: arguments})
+	if err != nil || response.IsError {
+		t.Fatalf("preview: %#v %v", response, err)
+	}
+	encoded, err := json.Marshal(response.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var preview proposalResult
+	if err := json.Unmarshal(encoded, &preview); err != nil {
+		t.Fatal(err)
+	}
+	arguments["approved"] = true
+	arguments["before_sha256"] = preview.Preview.BeforeSHA256
+	arguments["after_sha256"] = preview.Preview.AfterSHA256
+	arguments["plan_hash"] = preview.Preview.PlanHash
+	response, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: arguments})
+	if err != nil || response.IsError {
+		t.Fatalf("apply: %#v %v", response, err)
+	}
+	encoded, err = json.Marshal(response.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var applied proposalResult
+	if err := json.Unmarshal(encoded, &applied); err != nil || applied.Outcome != "COMMITTED" {
+		t.Fatalf("apply result: %#v %v", applied, err)
+	}
+}
+
+func TestExternalProposalRejectsUnsafeTarget(t *testing.T) {
+	root := t.TempDir()
+	for _, file := range []string{"../elsewhere", "/tmp/elsewhere", "a/../b", "a\\b"} {
+		_, err := processProposal(context.Background(), root, proposalRequest{Mode: "preview", File: file, Content: "x"})
+		if err == nil {
+			t.Fatalf("accepted %q", file)
+		}
+	}
+}
