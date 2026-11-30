@@ -37,7 +37,9 @@ func TestHelpAndVersionAreStableProductCommands(t *testing.T) {
 			t.Fatalf("args=%v output=%q error=%v", args, stdout.String(), err)
 		}
 		for _, expected := range []string{
-			"Get started (deterministic demo; no provider API key or GitHub write):",
+			"Use with any coding-agent model (no Mirage model setup):",
+			"mirage propose [--workspace DIR] < request.json",
+			"Get started with the sandboxed demo (no provider API key or GitHub write):",
 			"mirage setup",
 			"mirage doctor [--json]",
 			"mirage run --open",
