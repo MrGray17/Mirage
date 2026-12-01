@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version="${MIRAGE_VERSION:-1.4.1}"
+version="${MIRAGE_VERSION:-1.4.2}"
 harness="all"
 if [[ "${1:-}" == "--only" && $# -eq 2 ]]; then
   harness="$2"
@@ -94,12 +94,9 @@ install_harness() {
   case "$name" in
     codex)
       installed="$(codex plugin list --marketplace mirage-marketplace --json 2>/dev/null || true)"
-      if [[ "$installed" == *'"pluginId": "mirage@mirage-marketplace"'* && "$installed" == *"\"version\": \"$version\""* ]]; then
-        echo "Codex already has Mirage $version."
-        return 0
-      fi
       if [[ "$installed" == *'"pluginId": "mirage@mirage-marketplace"'* ]]; then
-        codex plugin remove mirage@mirage-marketplace
+        echo "Codex already has the Mirage plugin. Keeping it active; the updated Mirage executable works with it."
+        return 0
       fi
       if codex plugin marketplace list --json 2>/dev/null | grep -Fq '"name": "mirage-marketplace"'; then
         codex plugin marketplace remove mirage-marketplace
