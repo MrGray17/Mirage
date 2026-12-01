@@ -1,0 +1,61 @@
+# Production readiness program
+
+Baseline: v1.4.4. Existing single-file proposal and isolated runtime guarantees remain in place.
+
+| Milestone | Deliverable | Required gate |
+| --- | --- | --- |
+| P1 | Bounded batch preview for create, modify, delete | Deterministic workspace-bound effect list; no mutation |
+| P2 | Durable multi-file commit and recovery | Crash injection at every state transition; no silent partial success |
+| P3 | Independent approval service | Separate OS identity or trusted service; exact plan, expiry, replay prevention |
+| P4 | Enforced agent adapters | Real project never writable by agent; hostile filesystem/process/network tests |
+| P5 | Client acceptance and distribution | Per-version client matrix, installer/upgrade/uninstall, real end-to-end tests |
+
+## P1 scope
+
+The new `mirage preview-batch` CLI and `mirage_preview_batch` MCP tool are read-only.
+They accept at most 16 distinct regular text file operations, 256 KiB aggregate new content,
+and 128 KiB of quoted review text. New files are planned with mode 0644; modify
+preserves the existing mode. Delete requires no content. Parent directories must
+already exist in the visible baseline. Paths excluded from source snapshots,
+reserved staging names, overlapping and duplicate paths, and unsafe baseline
+objects are rejected. An empty file can be created using an explicit empty string.
+A plan hash binds the resolved backend path, baseline identity and exact effects.
+Input order is normalized. The hash is a preview identity, not an approval or
+apply credential. The response explicitly says `apply_available: false`.
+
+## P2 commit design (not implemented)
+
+Do not call the existing single-file committer in a loop. A sequence of renames
+is not atomic across files, and other processes can see intermediate state.
+
+First define a versioned journal recording the exact authorized batch, workspace
+identity, all before/after digests and modes, operation order and durable staged
+content. Serialize cooperative writers for the workspace. Validate the complete
+baseline before staging and every rooted target immediately before mutation.
+Persist PREPARED then APPLYING before the first effect; sync staging and affected
+directories. After each effect durably record progress. Never report COMMITTED
+until every expected effect is observed and durable. Any uncertain failure must
+block further mutations until explicitly recovered. Recovery must classify actual
+before/after/other state and never overwrite unrelated changes or blindly replay.
+Create must use no-clobber publication; delete must preserve recoverable before
+content and reject a changed object. No directory, symlink, hardlink or security
+mode operations without a separately reviewed design.
+
+This is a recoverable batch transaction, not atomic visibility to arbitrary
+external readers. For atomic publication, investigate an immutable Git tree and
+single compare-and-swap ref update (a different publication target, not an
+in-place working tree edit). Document both guarantees separately.
+
+## P3-P5 boundaries
+
+A prompt, skill, MCP annotation, same-account terminal or caller-supplied
+approval boolean is not an independent trust boundary. Use a separate trusted
+approval authority with authenticated requests and one-time expiring approval.
+Agents with arbitrary shell access must run inside an enforced boundary with
+no writable real-workspace mount and no access to approval secrets or privileged
+sockets. Hostile tests are mandatory for each supported adapter. Compatibility
+claims must name actual client versions and observed tests; "every coding agent"
+is not a finite or verifiable acceptance criterion. Retain generic MCP/CLI support
+without claiming every third-party client is verified.
+
+No merge or release until independent review and required gates pass.

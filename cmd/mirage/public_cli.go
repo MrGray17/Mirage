@@ -48,6 +48,7 @@ Usage:
   mirage integration-config [--workspace DIR] [--preview-only] [--client mcp|codex|opencode]
   mirage review-proposal --workspace DIR --request FILE
   mirage propose [--workspace DIR] < request.json
+  mirage preview-batch [--workspace DIR] < request.json
   mirage setup
   mirage doctor [--json]
   mirage recover

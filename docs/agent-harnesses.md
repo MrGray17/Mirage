@@ -126,7 +126,7 @@ For an agent that should only propose via MCP, generate a fixed-scope configurat
 mirage integration-config --workspace /absolute/path/to/project --preview-only
 ```
 
-The server advertises only `mirage_capabilities` and `mirage_preview_proposal`.
+The server advertises only capability discovery and preview tools (`mirage_capabilities`, `mirage_preview_proposal`, and `mirage_preview_batch` on builds with batch preview).
 Its MCP endpoint cannot invoke an apply tool or the local Qwen tools.
 The operator can save the agent's proposed complete file content as a JSON file
 with exactly these fields (keep the request outside the workspace):
@@ -151,6 +151,19 @@ An agent with shell access under the same OS account can still run other command
 write files directly, or launch its own Mirage process. Use a trusted client with
 restricted tools, or the isolated runtime for stronger enforcement. Do not
 treat the terminal prompt as a cryptographic human approval mechanism.
+
+## Experimental batch planning
+
+New builds expose `mirage_preview_batch` (also available in preview-only mode)
+and `mirage preview-batch --workspace DIR < request.json`. Example:
+
+```json
+{"changes":[{"operation":"MODIFY","file":"a.txt","content":"new text\n"},{"operation":"CREATE","file":"b.txt","content":"new file\n"},{"operation":"DELETE","file":"old.txt"}]}
+```
+
+The result is a deterministic, workspace-bound read-only plan. No batch apply
+exists yet. Do not emulate a batch transaction with repeated single-file applies.
+See [production readiness](production-readiness.md) for the durable recovery design.
 
 ## Tools
 

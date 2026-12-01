@@ -33,7 +33,7 @@ func TestMCPStdioProcessHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Tools) != 7 || result.Tools[0].Name != "mirage_apply_proposal" || result.Tools[1].Name != "mirage_capabilities" || result.Tools[2].Name != "mirage_doctor" || result.Tools[3].Name != "mirage_edit_file" || result.Tools[4].Name != "mirage_preview_edit" || result.Tools[5].Name != "mirage_preview_proposal" || result.Tools[6].Name != "mirage_verify_receipt" {
+	if len(result.Tools) != 8 || result.Tools[0].Name != "mirage_apply_proposal" || result.Tools[1].Name != "mirage_capabilities" || result.Tools[2].Name != "mirage_doctor" || result.Tools[3].Name != "mirage_edit_file" || result.Tools[4].Name != "mirage_preview_batch" || result.Tools[5].Name != "mirage_preview_edit" || result.Tools[6].Name != "mirage_preview_proposal" || result.Tools[7].Name != "mirage_verify_receipt" {
 		t.Fatalf("stdio tools = %#v", result.Tools)
 	}
 }
@@ -108,7 +108,7 @@ func TestMCPClientDiscoversNarrowAnnotatedTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantNames := []string{"mirage_apply_proposal", "mirage_capabilities", "mirage_doctor", "mirage_edit_file", "mirage_preview_edit", "mirage_preview_proposal", "mirage_verify_receipt"}
+	wantNames := []string{"mirage_apply_proposal", "mirage_capabilities", "mirage_doctor", "mirage_edit_file", "mirage_preview_batch", "mirage_preview_edit", "mirage_preview_proposal", "mirage_verify_receipt"}
 	gotNames := make([]string, 0, len(result.Tools))
 	for _, tool := range result.Tools {
 		gotNames = append(gotNames, tool.Name)
@@ -515,7 +515,7 @@ func TestMCPPreviewOnlyExposesNoApplyOrLocalEditTools(t *testing.T) {
 	for _, tool := range tools.Tools {
 		names = append(names, tool.Name)
 	}
-	if !reflect.DeepEqual(names, []string{"mirage_capabilities", "mirage_preview_proposal"}) {
+	if !reflect.DeepEqual(names, []string{"mirage_capabilities", "mirage_preview_batch", "mirage_preview_proposal"}) {
 		t.Fatalf("preview-only tools = %v", names)
 	}
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_capabilities", Arguments: map[string]any{}})

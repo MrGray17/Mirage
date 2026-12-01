@@ -66,6 +66,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runMCP(args[1:], stdout, stderr)
 	case "propose":
 		return runProposal(args[1:], os.Stdin, stdout)
+	case "preview-batch":
+		return runBatchPreview(context.Background(), args[1:], os.Stdin, stdout)
 	case "review-proposal":
 		return runReviewProposal(args[1:], stdout, stderr)
 	case "integration-config":
