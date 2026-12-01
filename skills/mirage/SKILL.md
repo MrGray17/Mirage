@@ -13,6 +13,12 @@ If `backend_workspace` is present, show it for review; it is not a tool argument
 Use this skill when the user asks to make a Mirage-controlled file edit. The
 `mirage` executable must be installed on this machine.
 
+If capabilities report `mode: preview-only`, never invoke an apply tool or
+fall back to the CLI or another write tool. Show the preview and provide the
+operator with the complete `{"file":"...","content":"..."}` JSON request.
+Ask the operator to run `mirage review-proposal --workspace DIR --request FILE`
+in a separate trusted terminal. Stop after providing the request.
+
 Read the one existing regular UTF-8 file to change. Prepare the complete new
 content with this agent's current model. Preserve unrelated text.
 

@@ -146,7 +146,7 @@ func TestMCPEditCallsMachineInterfaceAndReturnsValidatedEvidence(t *testing.T) {
 			"edit", "--yes", "--format", "json", "--expect-before-sha256", beforeDigest, "--expect-after-sha256", expectedDigest,
 			"--workspace", workspace,
 			"--output-dir", outputDir,
-			"README.md", "Improve the introduction",
+			"--", "README.md", "Improve the introduction",
 		}
 		if !reflect.DeepEqual(args, want) {
 			t.Fatalf("MCP edit args = %#v, want %#v", args, want)
@@ -185,7 +185,7 @@ func TestMCPPreviewReturnsValidatedProposal(t *testing.T) {
 	digest := "sha256:" + strings.Repeat("a", 64)
 	proposal := editPreviewSummary{Schema: "mirage.edit-preview/v1", Workspace: workspace, File: "README.md", BeforeSHA256: digest, AfterSHA256: digest, PlanHash: digest, Diff: "verified change\n"}
 	session := connectMCPTestClient(t, newMirageMCPServer(func(args []string, stdout, stderr io.Writer) error {
-		want := []string{"edit", "--preview", "--format", "json", "--workspace", workspace, "README.md", "Improve the introduction"}
+		want := []string{"edit", "--preview", "--format", "json", "--workspace", workspace, "--", "README.md", "Improve the introduction"}
 		if !reflect.DeepEqual(args, want) {
 			t.Fatalf("preview args = %#v, want %#v", args, want)
 		}
@@ -491,5 +491,62 @@ func TestMCPCapabilitiesAndWorkspaceScope(t *testing.T) {
 	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: apply})
 	if err != nil || result.IsError || calls.Load() != 3 {
 		t.Fatalf("omitted workspace did not round trip: %v %v calls=%d", result, err, calls.Load())
+	}
+}
+
+func TestMCPPreviewOnlyExposesNoApplyOrLocalEditTools(t *testing.T) {
+	fixed, err := resolveMCPWorkspace(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	session := connectMCPTestClient(t, newMirageMCPServerForMode(func(context.Context, []string, io.Writer, io.Writer) error {
+		calls.Add(1)
+		return errors.New("unexpected local runner")
+	}, func(context.Context, []string, io.Reader, io.Writer, io.Writer) error {
+		calls.Add(1)
+		return errors.New("unexpected proposal runner")
+	}, fixed, true))
+	tools, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tool := range tools.Tools {
+		names = append(names, tool.Name)
+	}
+	if !reflect.DeepEqual(names, []string{"mirage_capabilities", "mirage_preview_proposal"}) {
+		t.Fatalf("preview-only tools = %v", names)
+	}
+	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_capabilities", Arguments: map[string]any{}})
+	if err != nil || result.IsError {
+		t.Fatalf("capabilities = %v, %v", result, err)
+	}
+	data, err := json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var capabilities integrationCapabilities
+	if err := json.Unmarshal(data, &capabilities); err != nil {
+		t.Fatal(err)
+	}
+	if capabilities.MCPApplyAvailable || capabilities.Mode != "preview-only" || capabilities.Workspace != fixed {
+		t.Fatalf("unexpected capabilities: %+v", capabilities)
+	}
+	for _, name := range []string{"mirage_apply_proposal", "mirage_edit_file", "mirage_preview_edit"} {
+		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: map[string]any{"file": "note.txt", "content": "changed", "approved": true}})
+		if err == nil && (result == nil || !result.IsError) {
+			t.Fatalf("unregistered tool %s was callable", name)
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatal("a removed tool reached an execution runner")
+	}
+}
+
+func TestMCPPreviewOnlyRequiresWorkspace(t *testing.T) {
+	var output bytes.Buffer
+	if err := runMCP([]string{"--preview-only"}, &output, &output); err == nil {
+		t.Fatal("preview-only server started without explicit scope")
 	}
 }

@@ -161,3 +161,28 @@ func TestExternalProposalApprovalCannotCrossWorkspaces(t *testing.T) {
 		t.Fatalf("original approval failed in original workspace: %v", err)
 	}
 }
+
+func TestOperatorReviewRealProposalRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	target := filepath.Join(root, "note.txt")
+	if err := os.WriteFile(target, []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	request := `{"file":"note.txt","content":"after\n"}`
+	if err := reviewProposal(context.Background(), runMCPProposalContext, root, strings.NewReader(request), strings.NewReader("no\n"), io.Discard, io.Discard); err == nil {
+		t.Fatal("declined review succeeded")
+	}
+	data, err := os.ReadFile(target)
+	if err != nil || string(data) != "before\n" {
+		t.Fatalf("declined proposal changed target: %q %v", data, err)
+	}
+	if err := reviewProposal(context.Background(), runMCPProposalContext, root, strings.NewReader(request), strings.NewReader("apply\n"), io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(target)
+	if err != nil || string(data) != "after\n" {
+		t.Fatalf("approved proposal did not commit: %q %v", data, err)
+	}
+}

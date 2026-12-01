@@ -68,22 +68,26 @@ func runMCP(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	workspaceArg := flags.String("workspace", "", "optional fixed project directory for editing tools")
+	previewOnly := flags.Bool("preview-only", false, "expose only model-neutral preview and capability tools; requires --workspace")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(stdout, "Usage: mirage mcp [--workspace DIR]")
+			fmt.Fprintln(stdout, "Usage: mirage mcp [--workspace DIR] [--preview-only]")
 			fmt.Fprintln(stdout, "\nRuns the local Mirage MCP server over stdio for any compatible coding agent.")
 			return nil
 		}
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("usage: mirage mcp [--workspace DIR]")
+		return errors.New("usage: mirage mcp [--workspace DIR] [--preview-only]")
 	}
 	fixedWorkspace, err := resolveMCPWorkspace(*workspaceArg)
 	if err != nil {
 		return err
 	}
-	server := newScopedMirageMCPServer(runAutomationEntrypointContext, runMCPProposalContext, fixedWorkspace)
+	if *previewOnly && fixedWorkspace == "" {
+		return errors.New("--preview-only requires an explicit --workspace")
+	}
+	server := newMirageMCPServerForMode(runAutomationEntrypointContext, runMCPProposalContext, fixedWorkspace, *previewOnly)
 	if err := server.Run(context.Background(), &mcp.StdioTransport{MaxLineLength: 1 << 20}); err != nil {
 		return fmt.Errorf("serve MCP over stdio: %w", err)
 	}
@@ -107,13 +111,21 @@ func newMirageMCPServerWithProposal(runner mcpContextCommandRunner, proposalRunn
 
 // A fixed workspace limits the edit API, not the surrounding agent process.
 func newScopedMirageMCPServer(runner mcpContextCommandRunner, proposalRunner mcpProposalRunner, fixedWorkspace string) *mcp.Server {
+	return newMirageMCPServerForMode(runner, proposalRunner, fixedWorkspace, false)
+}
+
+func newMirageMCPServerForMode(runner mcpContextCommandRunner, proposalRunner mcpProposalRunner, fixedWorkspace string, previewOnly bool) *mcp.Server {
+	instructions := "Call mirage_capabilities to discover the transaction limits and configured workspace. Use mirage_preview_proposal and mirage_apply_proposal for model-neutral edits. Show the resolved workspace, any backend workspace and escaped diff; obtain explicit approval of the exact change and repeat the exact content and hashes. For a fixed workspace omit workspace or repeat the exact fixed_workspace selector. Never pass backend_workspace as an argument. The optional local Qwen tools are separate."
+	if previewOnly {
+		instructions = "This server supports only model-neutral preview. Omit workspace, show the exact diff and resolved project to the operator, and provide the proposed file and complete content as a JSON request for the operator to review in a separate terminal. Do not run the operator review command yourself or use other write tools to bypass this configuration."
+	}
 	server := mcp.NewServer(
 		&mcp.Implementation{Name: "mirage", Version: buildinfo.Version},
-		&mcp.ServerOptions{Instructions: "Call mirage_capabilities to discover the transaction limits and configured workspace. Use mirage_preview_proposal and mirage_apply_proposal for model-neutral edits: the model already running in this harness supplies complete file text. In fixed-workspace mode omit workspace on preview and apply (or repeat the exact fixed_workspace from capabilities). Preview workspace is the client selector; backend_workspace, when present, is the resolved backend path for review, not a tool argument. Show the workspace, any backend workspace and escaped diff and obtain user approval before apply. Repeat the exact content and preview hashes. The older mirage_preview_edit and mirage_edit_file tools use an optional local Qwen agent. Never set approved=true without approval of the exact diff."},
+		&mcp.ServerOptions{Instructions: instructions},
 	)
 	closed := false
 	mcp.AddTool(server, &mcp.Tool{Name: "mirage_capabilities", Title: "Discover Mirage integration capabilities", Description: "Read the supported transaction scope, approval model and security boundary. Does not probe Docker or run a model.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closed}}, func(_ context.Context, _ *mcp.CallToolRequest, _ mcpDoctorInput) (*mcp.CallToolResult, integrationCapabilities, error) {
-		return nil, currentIntegrationCapabilities(fixedWorkspace), nil
+		return nil, integrationCapabilitiesForMode(fixedWorkspace, previewOnly), nil
 	})
 	proposalCall := func(ctx context.Context, input mcpProposalInput, mode string) (proposalResult, error) {
 		selectedWorkspace, err := selectMCPWorkspace(fixedWorkspace, input.Workspace)
@@ -122,40 +134,9 @@ func newScopedMirageMCPServer(runner mcpContextCommandRunner, proposalRunner mcp
 		}
 		input.Workspace = selectedWorkspace
 		request := proposalRequest{Mode: mode, File: input.File, Content: input.Content, BeforeSHA256: input.BeforeSHA256, AfterSHA256: input.AfterSHA256, PlanHash: input.PlanHash, Approved: input.Approved}
-		encoded, err := json.Marshal(request)
+		result, err := callProposalRunner(ctx, proposalRunner, selectedWorkspace, request)
 		if err != nil {
 			return proposalResult{}, err
-		}
-		args := []string{"propose"}
-		if strings.TrimSpace(input.Workspace) != "" {
-			args = append(args, "--workspace", input.Workspace)
-		}
-		var stdout, stderr mcpLimitedBuffer
-		err = proposalRunner(ctx, args, bytes.NewReader(encoded), &stdout, &stderr)
-		if stdout.truncated || stderr.truncated {
-			return proposalResult{}, errMCPOutputOverflow
-		}
-		if err != nil {
-			return proposalResult{}, commandToolError("Mirage proposal failed", err, stderr.Bytes())
-		}
-		var result proposalResult
-		decoder := json.NewDecoder(bytes.NewReader(stdout.Bytes()))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&result); err != nil {
-			return proposalResult{}, err
-		}
-		var trailing any
-		if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-			return proposalResult{}, errors.New("trailing proposal result")
-		}
-		if result.Schema != "mirage.external-proposal/v1" || result.Source != "caller-supplied-content" || result.Preview.validate() != nil {
-			return proposalResult{}, errors.New("invalid proposal result")
-		}
-		if mode == "apply" && result.Outcome != "COMMITTED" {
-			return proposalResult{}, errors.New("proposal was not committed")
-		}
-		if mode == "preview" && result.Outcome != "PREVIEW" {
-			return proposalResult{}, errors.New("proposal preview failed")
 		}
 		result.Preview = scopedMCPPreview(fixedWorkspace, result.Preview)
 		return result, nil
@@ -164,6 +145,9 @@ func newScopedMirageMCPServer(runner mcpContextCommandRunner, proposalRunner mcp
 		result, err := proposalCall(ctx, input, "preview")
 		return nil, result, err
 	})
+	if previewOnly {
+		return server
+	}
 	destructive := true
 	mcp.AddTool(server, &mcp.Tool{Name: "mirage_apply_proposal", Title: "Apply an approved model-neutral file proposal", Description: "Commit the same complete file text after user approval and exact preview hash checks. No model is called by Mirage.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &destructive, IdempotentHint: false, OpenWorldHint: &closed}}, func(ctx context.Context, _ *mcp.CallToolRequest, input mcpProposalInput) (*mcp.CallToolResult, proposalResult, error) {
 		result, err := proposalCall(ctx, input, "apply")
@@ -203,7 +187,7 @@ func newScopedMirageMCPServer(runner mcpContextCommandRunner, proposalRunner mcp
 		if strings.TrimSpace(input.OutputDir) != "" {
 			args = append(args, "--output-dir", input.OutputDir)
 		}
-		args = append(args, input.File, input.Task)
+		args = append(args, "--", input.File, input.Task)
 		stdout, stderr, commandErr := executeMCPCommandContext(ctx, runner, args)
 		if commandErr != nil {
 			return nil, editPreviewSummary{}, commandToolError("Mirage preview failed", commandErr, stderr)
@@ -251,7 +235,7 @@ func newScopedMirageMCPServer(runner mcpContextCommandRunner, proposalRunner mcp
 		if strings.TrimSpace(input.OutputDir) != "" {
 			args = append(args, "--output-dir", input.OutputDir)
 		}
-		args = append(args, input.File, input.Task)
+		args = append(args, "--", input.File, input.Task)
 		stdout, stderr, commandErr := executeMCPCommandContext(ctx, runner, args)
 		summary, parseErr := cliapi.ParseAgentRunSummary(stdout)
 		// A verified policy rejection is an intentional nonzero CLI exit,
@@ -289,6 +273,49 @@ func newScopedMirageMCPServer(runner mcpContextCommandRunner, proposalRunner mcp
 		return nil, mcpVerifyOutput{Valid: true, Evidence: evidence}, nil
 	})
 	return server
+}
+
+// callProposalRunner is shared by MCP and the separate operator review command.
+func callProposalRunner(ctx context.Context, runner mcpProposalRunner, workspace string, request proposalRequest) (proposalResult, error) {
+	if err := ctx.Err(); err != nil {
+		return proposalResult{}, err
+	}
+	encoded, err := json.Marshal(request)
+	if err != nil {
+		return proposalResult{}, err
+	}
+	args := []string{"propose"}
+	if strings.TrimSpace(workspace) != "" {
+		args = append(args, "--workspace", workspace)
+	}
+	var stdout, stderr mcpLimitedBuffer
+	err = runner(ctx, args, bytes.NewReader(encoded), &stdout, &stderr)
+	if stdout.truncated || stderr.truncated {
+		return proposalResult{}, errMCPOutputOverflow
+	}
+	if err != nil {
+		return proposalResult{}, commandToolError("Mirage proposal failed", err, stderr.Bytes())
+	}
+	var result proposalResult
+	decoder := json.NewDecoder(bytes.NewReader(stdout.Bytes()))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&result); err != nil {
+		return proposalResult{}, err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return proposalResult{}, errors.New("trailing proposal result")
+	}
+	if result.Schema != "mirage.external-proposal/v1" || result.Source != "caller-supplied-content" || result.Preview.validate() != nil {
+		return proposalResult{}, errors.New("invalid proposal result")
+	}
+	if request.Mode == "apply" && result.Outcome != "COMMITTED" {
+		return proposalResult{}, errors.New("proposal was not committed")
+	}
+	if request.Mode == "preview" && result.Outcome != "PREVIEW" {
+		return proposalResult{}, errors.New("proposal preview failed")
+	}
+	return result, nil
 }
 
 func executeMCPCommandContext(ctx context.Context, runner mcpContextCommandRunner, args []string) ([]byte, []byte, error) {
@@ -404,6 +431,7 @@ type integrationCapabilities struct {
 	Schema                    string   `json:"schema"`
 	Version                   string   `json:"version"`
 	Mode                      string   `json:"mode"`
+	MCPApplyAvailable         bool     `json:"mcp_apply_available"`
 	Workspace                 string   `json:"fixed_workspace,omitempty"`
 	WorkspaceScope            string   `json:"workspace_scope"`
 	ProposalOperations        []string `json:"proposal_operations"`
@@ -420,20 +448,29 @@ type integrationCapabilities struct {
 }
 
 func currentIntegrationCapabilities(fixedWorkspace string) integrationCapabilities {
+	return integrationCapabilitiesForMode(fixedWorkspace, false)
+}
+
+func integrationCapabilitiesForMode(fixedWorkspace string, previewOnly bool) integrationCapabilities {
 	scope := "caller-selected"
 	if fixedWorkspace != "" {
 		scope = "operator-configured-edit-path"
 	}
+	mode, approval := "cooperative-proposal", "caller-asserted-exact-preview"
+	if previewOnly {
+		mode, approval = "preview-only", "separate-operator-review"
+	}
 	return integrationCapabilities{
 		Schema:             "mirage.integration-capabilities/v1",
 		Version:            buildinfo.Version,
-		Mode:               "cooperative-proposal",
+		Mode:               mode,
+		MCPApplyAvailable:  !previewOnly,
 		Workspace:          fixedWorkspace,
 		WorkspaceScope:     scope,
 		ProposalOperations: []string{"modify-existing-regular-file"},
 		MaxFiles:           1,
 		MaxContentBytes:    maxMCPProposalBytes,
 		MaxReviewBytes:     maxProposalReviewBytes,
-		ApprovalModel:      "caller-asserted-exact-preview",
+		ApprovalModel:      approval,
 	}
 }

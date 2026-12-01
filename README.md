@@ -13,6 +13,11 @@ The plugin does not intercept an agent's independent write tools. Its
 guarantees cover edits actually routed through MIRAGE, not every action the
 agent can perform.
 
+For other compatible clients, generate a configuration with `mirage integration-config`.
+A fixed-scope `--preview-only` MCP session also supports separate operator review
+via `mirage review-proposal`. These commands require a build containing the new
+integration functionality. See the [agent integration guide](docs/agent-harnesses.md).
+
 ## Install in one command
 
 Run the command for your operating system. It downloads checksum-verified

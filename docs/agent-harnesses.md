@@ -100,12 +100,65 @@ not constrain the agent's other tools, and does not pin a directory inode across
 requests. Configure the server in a trusted client configuration, not one that
 the agent can silently change.
 
+## Generic configuration generator
+
+For builds containing this command, run:
+
+```text
+mirage integration-config --workspace /absolute/path/to/project
+mirage integration-config --client codex --workspace /absolute/path/to/project
+mirage integration-config --client opencode --workspace /absolute/path/to/project
+```
+
+The default output is an `mcpServers` JSON configuration for clients using that
+convention (including Cursor and Claude Code). Codex output is TOML and the
+OpenCode output follows the checked-in `mcp.servers` configuration example.
+All use the current executable's absolute path, avoiding GUI PATH lookup
+problems. Inspect and merge the output into the client's configuration;
+the generator does not install clients or overwrite configuration files.
+Actual client compatibility must be validated in the target client.
+
+## Operator review mode
+
+For an agent that should only propose via MCP, generate a fixed-scope configuration:
+
+```text
+mirage integration-config --workspace /absolute/path/to/project --preview-only
+```
+
+The server advertises only `mirage_capabilities` and `mirage_preview_proposal`.
+Its MCP endpoint cannot invoke an apply tool or the local Qwen tools.
+The operator can save the agent's proposed complete file content as a JSON file
+with exactly these fields (keep the request outside the workspace):
+
+```json
+{"file":"note.txt","content":"new text\n"}
+```
+
+Then, in a separate trusted terminal, the operator runs:
+
+```text
+mirage review-proposal --workspace /absolute/path/to/project --request proposal.json
+```
+
+Mirage recomputes the preview itself, presents its escaped diff and requires
+the operator to type `apply` followed by Enter. It applies the identical in-memory
+request and preview hashes; a changed visible workspace snapshot is rejected
+by the existing commit path. There is no skip-confirmation flag.
+
+This separates MCP invocation authority, not human identity.
+An agent with shell access under the same OS account can still run other commands,
+write files directly, or launch its own Mirage process. Use a trusted client with
+restricted tools, or the isolated runtime for stronger enforcement. Do not
+treat the terminal prompt as a cryptographic human approval mechanism.
+
 ## Tools
+
 
 ### `mirage_capabilities`
 
 Read-only, versioned `mirage.integration-capabilities/v1` response describing
-cooperative proposal support, edit scope, maximum file/content/review size,
+cooperative or preview-only mode, MCP apply availability, edit scope, maximum file/content/review size,
 approval model and the absence of native tool interception or external-agent
 sandboxing. This does not check platform readiness; use `mirage_doctor` for
 runtime diagnostics. This tool is introduced after v1.4.2 and requires a build

@@ -14,7 +14,7 @@ Keep these descriptions separate in UI, documentation and tests. MCP annotations
 ## Planned increments
 
 1. Make agent-independent proposals discoverable, bind previews to the resolved workspace path, and provide project-scoped MCP configuration and generic client examples.
-2. Add independent, operator-controlled approval bound to the exact workspace identity, effect plan, expiry and one-time use. Threat-model same-user bypass; do not claim an approval assertion proves human consent.
+2. Separate the preview-only MCP interface from an operator-controlled review command. Stronger independent approval bound to workspace identity, expiry and one-time use requires a distinct trust boundary; do not claim a same-account terminal proves human consent.
 3. Specify bounded multi-file transaction semantics, including partial failure and durable recovery, before extending the committer. Atomic per-file replacement is not atomic across files. Reject unsupported effects until the protocol and crash tests exist.
 4. Add isolated process adapters for additional agents. Prevent bypass using filesystem/network/process boundaries rather than prompt instructions. Prove each adapter with hostile fixtures.
 5. Publish a stable public protocol and SDK only after versioning, compatibility and acceptance testing. Add package/marketplace distribution without duplicating security logic.

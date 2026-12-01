@@ -10,6 +10,12 @@ workspace and proposal limits. For a fixed workspace, omit `workspace` in
 both MCP calls. Confirm that the returned workspace is the intended project.
 If `backend_workspace` is present, show it for review; it is not a tool argument.
 
+If capabilities report `mode: preview-only`, never invoke an apply tool or
+fall back to the CLI or another write tool. Show the preview and provide the
+operator with the complete `{"file":"...","content":"..."}` JSON request.
+Ask the operator to run `mirage review-proposal --workspace DIR --request FILE`
+in a separate trusted terminal. Stop after providing the request.
+
 Read the one existing regular text file the user wants changed. Prepare the
 complete updated UTF-8 content, preserving the parts that should stay.
 
