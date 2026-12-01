@@ -475,36 +475,73 @@ func InspectBatch(workspacePath string) (BatchRecoveryReport, error) {
 		return BatchRecoveryReport{}, err
 	}
 	defer root.Close()
+	if err := requireBatchLock(root, lock); err != nil {
+		return BatchRecoveryReport{}, err
+	}
+	record, err := readBatchJournal(root)
+	if err != nil {
+		return BatchRecoveryReport{}, err
+	}
+	return observeBatch(root, record), nil
+}
+
+func requireBatchLock(root *os.Root, lock *os.File) error {
+	locked, err := lock.Stat()
+	if err != nil {
+		return err
+	}
+	opened, err := root.Stat(".")
+	if err != nil || !os.SameFile(locked, opened) {
+		return errors.New("workspace no longer matches recovery lock")
+	}
+	return nil
+}
+
+func readBatchJournal(root *os.Root) (batchJournal, error) {
 	info, err := root.Lstat(BatchJournalName)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > batchRecordLimit {
-		return BatchRecoveryReport{}, errors.New("batch journal missing, torn or unsupported")
+	if err != nil || !info.Mode().IsRegular() || info.Size() > batchRecordLimit || info.Mode().Perm() != 0o600 {
+		return batchJournal{}, errors.New("batch journal missing, torn or unsupported")
+	}
+	if err := batchSingleLink(info); err != nil {
+		return batchJournal{}, err
 	}
 	file, err := root.Open(BatchJournalName)
 	if err != nil {
-		return BatchRecoveryReport{}, err
+		return batchJournal{}, err
 	}
 	defer file.Close()
 	opened, err := file.Stat()
 	if err != nil || !os.SameFile(info, opened) {
-		return BatchRecoveryReport{}, errors.New("batch journal changed")
+		return batchJournal{}, errors.New("batch journal changed")
 	}
 	var record batchJournal
 	decoder := json.NewDecoder(io.LimitReader(file, batchRecordLimit+1))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&record); err != nil {
-		return BatchRecoveryReport{}, err
+		return batchJournal{}, err
 	}
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return BatchRecoveryReport{}, errors.New("trailing batch journal data")
+		return batchJournal{}, errors.New("trailing batch journal data")
 	}
 	checksum, err := batchJournalChecksum(record)
 	if err != nil || record.Schema != "mirage.batch-intent/v1" || record.Checksum != checksum || validateBatchPlan(record.Plan) != nil {
-		return BatchRecoveryReport{}, errors.New("invalid batch journal")
+		return batchJournal{}, errors.New("invalid batch journal")
+	}
+	current, err := root.Lstat(BatchJournalName)
+	if err != nil || !os.SameFile(opened, current) || current.Mode() != opened.Mode() || current.Size() != opened.Size() || !current.ModTime().Equal(opened.ModTime()) || batchSingleLink(current) != nil {
+		return batchJournal{}, errors.New("batch journal changed during read")
+	}
+	if record.Identity != record.Plan.WorkspaceIdentity {
+		return batchJournal{}, errors.New("batch journal workspace identity mismatch")
 	}
 	if err := requireBatchWorkspace(root, record.Plan.Workspace, record.Identity); err != nil {
-		return BatchRecoveryReport{}, err
+		return batchJournal{}, err
 	}
+	return record, nil
+}
+
+func observeBatch(root *os.Root, record batchJournal) BatchRecoveryReport {
 	report := BatchRecoveryReport{PlanHash: record.Plan.PlanHash, Workspace: record.Plan.Workspace}
 	for index, effect := range record.Plan.Effects {
 		state := "OTHER_OR_UNAVAILABLE"
@@ -520,5 +557,74 @@ func InspectBatch(workspacePath string) (BatchRecoveryReport, error) {
 		}
 		report.Observations = append(report.Observations, observation)
 	}
-	return report, nil
+	return report
+}
+
+// ResolveBatch acknowledges a consistent observed endpoint. It never replays
+// an effect, deletes staging files, or repairs an inconsistent workspace.
+// The operator must explicitly select before or after and the observed plan.
+func ResolveBatch(workspacePath, expectedPlan, state string) error {
+	if !validBatchDigest(expectedPlan) || (state != "before" && state != "after") {
+		return errors.New("resolution requires an exact plan hash and before or after state")
+	}
+	lock, err := acquireWorkspaceCommitLock(workspacePath)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	root, err := os.OpenRoot(workspacePath)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := requireBatchLock(root, lock); err != nil {
+		return err
+	}
+	record, err := readBatchJournal(root)
+	if err != nil {
+		return err
+	}
+	if record.Plan.PlanHash != expectedPlan {
+		return errors.New("recovery plan changed since inspection")
+	}
+	want := strings.ToUpper(state) + "_OBSERVED"
+	for _, observation := range observeBatch(root, record).Observations {
+		if observation.State != want || observation.Stage != "" {
+			return errors.New("batch state is mixed, unknown, or contains staging artifacts; preserve journal and reconcile manually")
+		}
+	}
+	for _, effect := range record.Plan.Effects {
+		expected := effect.Before
+		if state == "after" {
+			expected = effect.After
+		}
+		if expected != nil {
+			file, err := root.Open(effect.File)
+			if err != nil {
+				return err
+			}
+			if err := errors.Join(file.Sync(), file.Close()); err != nil {
+				return err
+			}
+		}
+		if err := syncBatchDir(root, path.Dir(effect.File)); err != nil {
+			return err
+		}
+	}
+	current, err := readBatchJournal(root)
+	if err != nil || current.Checksum != record.Checksum {
+		return errors.New("recovery journal changed during resolution")
+	}
+	for _, observation := range observeBatch(root, current).Observations {
+		if observation.State != want || observation.Stage != "" {
+			return errors.New("batch state changed during resolution")
+		}
+	}
+	if err := root.Remove(BatchJournalName); err != nil {
+		return errors.Join(ErrBatchRecovery, err)
+	}
+	if err := syncBatchDir(root, "."); err != nil {
+		return errors.Join(ErrBatchRecovery, err)
+	}
+	return nil
 }

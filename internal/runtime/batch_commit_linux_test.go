@@ -124,6 +124,11 @@ func TestBatchCommitRejectsStaleAndUnsafePlansBeforeIntent(t *testing.T) {
 	} {
 		plan := batchTestPlan(t)
 		modify(&plan)
+		var err error
+		plan.PlanHash, err = BatchPlanIdentity(plan)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := CommitBatch(context.Background(), plan); err == nil {
 			t.Fatal("accepted invalid plan")
 		}
@@ -183,5 +188,85 @@ func TestBatchCommitProcessExitLeavesRecoveryEvidence(t *testing.T) {
 	report, err := InspectBatch(plan.Workspace)
 	if err != nil || len(report.Observations) != 3 || report.Observations[0].State != "AFTER_OBSERVED" || report.Observations[1].State != "BEFORE_OBSERVED" || report.Observations[2].State != "BEFORE_OBSERVED" {
 		t.Fatalf("unexpected recovery after process exit: %+v %v", report, err)
+	}
+}
+
+func TestResolveBatchAcknowledgesOnlyMatchingEndpoints(t *testing.T) {
+	for _, stop := range []int{0, 1, 3} {
+		plan := batchTestPlan(t)
+		err := commitBatch(context.Background(), plan, func(index int) error {
+			if index == stop {
+				return errors.New("injected interruption")
+			}
+			return nil
+		})
+		if !errors.Is(err, ErrBatchRecovery) {
+			t.Fatalf("stop=%d: %v", stop, err)
+		}
+		state := "before"
+		if stop == 3 {
+			state = "after"
+		}
+		if err := ResolveBatch(plan.Workspace, "sha256:"+strings.Repeat("b", 64), state); err == nil {
+			t.Fatal("accepted different recovery plan")
+		}
+		if stop == 1 {
+			for _, wrong := range []string{"before", "after"} {
+				if err := ResolveBatch(plan.Workspace, plan.PlanHash, wrong); err == nil {
+					t.Fatal("acknowledged mixed state")
+				}
+			}
+			if _, err := os.Stat(filepath.Join(plan.Workspace, BatchJournalName)); err != nil {
+				t.Fatal("mixed-state recovery marker lost")
+			}
+			continue
+		}
+		if err := ResolveBatch(plan.Workspace, plan.PlanHash, state); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := workspace.SnapshotForProposal(plan.Workspace); err != nil {
+			t.Fatalf("resolved workspace remained blocked: %v", err)
+		}
+	}
+}
+
+func TestResolveBatchRefusesStagingArtifacts(t *testing.T) {
+	plan := batchTestPlan(t)
+	err := commitBatch(context.Background(), plan, func(int) error { return errors.New("interrupted") })
+	if !errors.Is(err, ErrBatchRecovery) {
+		t.Fatal(err)
+	}
+	stage := filepath.Join(plan.Workspace, stageName(plan, 0))
+	if err := os.WriteFile(stage, []byte("unexpected"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ResolveBatch(plan.Workspace, plan.PlanHash, "before"); err == nil {
+		t.Fatal("resolved with a staging artifact")
+	}
+	if _, err := os.Stat(stage); err != nil {
+		t.Fatal("resolution removed staging artifact")
+	}
+}
+
+func TestBatchCommitRejectsReplacedWorkspaceIdentity(t *testing.T) {
+	plan := batchTestPlan(t)
+	old := plan.Workspace + "-old"
+	if err := os.Rename(plan.Workspace, old); err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(old)
+	if err := os.Mkdir(plan.Workspace, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.txt", "b.txt"} {
+		if err := os.WriteFile(filepath.Join(plan.Workspace, name), []byte("before"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := CommitBatch(context.Background(), plan); err == nil {
+		t.Fatal("accepted replaced workspace inode")
+	}
+	if _, err := os.Stat(filepath.Join(plan.Workspace, BatchJournalName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("replaced workspace was modified: %v", err)
 	}
 }

@@ -51,6 +51,7 @@ Usage:
   mirage preview-batch [--workspace DIR] < request.json
   mirage review-batch --workspace DIR --request FILE
   mirage inspect-batch --workspace DIR
+  mirage resolve-batch --workspace DIR --state before|after
   mirage setup
   mirage doctor [--json]
   mirage recover

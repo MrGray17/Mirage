@@ -72,6 +72,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runReviewBatch(args[1:], stdout, stderr)
 	case "inspect-batch":
 		return runInspectBatch(args[1:], stdout, stderr)
+	case "resolve-batch":
+		return runResolveBatch(args[1:], stdout, stderr)
 	case "review-proposal":
 		return runReviewProposal(args[1:], stdout, stderr)
 	case "integration-config":

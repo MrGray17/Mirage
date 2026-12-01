@@ -25,9 +25,11 @@ apply credential. The response explicitly says `apply_available: false`.
 
 ## P2 experimental internal commit core
 
-The internal Linux batch committer is now implemented and fault-injection tests
-are included. It is deliberately not reachable through a CLI or MCP apply tool
-until independent review and the recovery/approval integration are complete.
+The experimental Linux batch committer is available through the interactive
+operator-only CLI `mirage review-batch --workspace DIR --request FILE`.
+The exact execution digest binds the reviewed workspace inode, baseline and
+all bytes; the command displays the full escaped review and requires an
+interactive terminal. There is no batch MCP apply tool.
 It uses an exclusive reserved `.mirage-commit-batch.json` intent inside the
 workspace, holding bounded before/after text, exact execution hash, inode
 identity and checksum. This is a sensitive recovery artifact (mode 0600),
@@ -35,8 +37,12 @@ not an independently authenticated journal; never distribute it. The existing
 snapshotter refuses reserved staging artifacts, so an interrupted batch blocks
 subsequent Mirage writes. Each affected directory is synced; create uses a
 no-clobber link, modify replaces the staged file, and delete removes only the
-revalidated target. Recovery inspection is read-only and reports before, after
-or other state; it does not replay or undo changes. On success the intent is
+revalidated target. Recovery inspection (`mirage inspect-batch --workspace DIR`) is read-only and
+reports before, after or other state; it does not replay or undo changes.
+`mirage resolve-batch --workspace DIR --state before|after` acknowledges only
+an entirely matching endpoint with no known staging artifact, after explicit
+terminal confirmation; it does not repair files. Mixed or unknown outcomes
+require manual reconciliation. Preserve the sensitive intent until resolution. On success the intent is
 removed and its directory synced. No persistent terminal history or automatic
 repair is provided by this increment. Actual power-loss and WSL filesystem
 acceptance, per-syscall fault injection, independent authorization and a

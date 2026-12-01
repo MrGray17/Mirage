@@ -161,8 +161,12 @@ and `mirage preview-batch --workspace DIR < request.json`. Example:
 {"changes":[{"operation":"MODIFY","file":"a.txt","content":"new text\n"},{"operation":"CREATE","file":"b.txt","content":"new file\n"},{"operation":"DELETE","file":"old.txt"}]}
 ```
 
-The result is a deterministic, workspace-bound read-only plan. No batch apply
-exists yet. Do not emulate a batch transaction with repeated single-file applies.
+The result is a deterministic, workspace-bound read-only plan. There is no MCP
+batch apply. On experimental Linux builds, a trusted operator can run
+`mirage review-batch --workspace DIR --request FILE` in a separate terminal,
+review the exact effects and explicitly confirm. This is a recoverable sequence,
+not atomic visibility. Do not emulate a batch transaction with repeated single-file
+applies. Use `mirage inspect-batch --workspace DIR` for interrupted transactions.
 See [production readiness](production-readiness.md) for the durable recovery design.
 
 ## Tools
