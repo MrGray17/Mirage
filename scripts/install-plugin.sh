@@ -127,7 +127,7 @@ install_harness() {
       opencode plugin add "$target_plugin"
       ;;
   esac
-  echo "Configured Mirage for $name. Restart it to load the plugin."
+  echo "Configured Mirage for $name. Open a new terminal and restart it to load the plugin."
 }
 
 if [[ "$harness" == all ]]; then

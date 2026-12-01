@@ -10,7 +10,8 @@ reality.
 
 Run the command for your operating system. It downloads checksum-verified
 Mirage binaries and installs the native plugin for any detected Codex, Claude
-Code, or OpenCode 2 CLI. Restart your coding agent afterward.
+Code, or OpenCode 2 CLI. Open a new terminal and restart your coding agent
+afterward.
 
 **Linux or WSL Bash:**
 

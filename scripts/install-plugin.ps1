@@ -131,7 +131,7 @@ try {
     $null = & $frontend setup --help
     if ($LASTEXITCODE -ne 0) { throw 'Windows-to-WSL bridge smoke check failed.' }
 
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $userPath = [string][Environment]::GetEnvironmentVariable('Path', 'User')
     if ($windowsBin -notin @($userPath -split ';')) {
         [Environment]::SetEnvironmentVariable('Path', (($userPath.TrimEnd(';') + ';' + $windowsBin).TrimStart(';')), 'User')
     }
