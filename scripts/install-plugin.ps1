@@ -2,7 +2,7 @@
 param(
     [ValidateSet('all', 'codex', 'claude', 'opencode', 'none')]
     [string]$Only = 'all',
-    [string]$Version = '1.4.3',
+    [string]$Version = '1.4.4',
     [string]$Distribution = ''
 )
 
@@ -190,9 +190,13 @@ function Install-MiragePlugin {
         'codex' {
             $installed = (& codex plugin list --marketplace mirage-marketplace --json 2>$null | ConvertFrom-Json).installed
             $existing = @($installed | Where-Object { $_.pluginId -eq 'mirage@mirage-marketplace' })
-            if ($existing.Count -gt 0) {
-                Write-Host 'Codex already has the Mirage plugin. Keeping it active; the updated Mirage executable works with it.'
+            if ($existing.Count -gt 0 -and $existing[0].version -eq $Version) {
+                Write-Host "Codex already has Mirage plugin $Version."
                 break
+            }
+            if ($existing.Count -gt 0) {
+                & codex plugin remove mirage@mirage-marketplace
+                if ($LASTEXITCODE -ne 0) { throw 'Could not replace the Codex plugin. Close running Codex sessions and rerun the installer.' }
             }
             $marketplaces = (& codex plugin marketplace list --json | ConvertFrom-Json).marketplaces
             if (@($marketplaces | Where-Object { $_.name -eq 'mirage-marketplace' }).Count -gt 0) {

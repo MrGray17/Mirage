@@ -28,13 +28,13 @@ afterward.
 **Linux or WSL Bash:**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.3/scripts/install-plugin.sh | bash
+curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.4/scripts/install-plugin.sh | bash
 ```
 
 **Windows PowerShell (WSL2 with Ubuntu required):**
 
 ```powershell
-irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.3/scripts/install-plugin.ps1 | iex
+irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.4/scripts/install-plugin.ps1 | iex
 ```
 
 Then ask your coding agent: **“Use Mirage to preview an edit to this file.”** It uses the
@@ -54,7 +54,7 @@ For a shell-capable agent without a native Mirage plugin, install the portable
 skill after the Mirage installer:
 
 ```bash
-npx skills add MrGray17/Mirage@v1.4.3 --skill mirage -g
+npx skills add MrGray17/Mirage@v1.4.4 --skill mirage -g
 ```
 
 The optional local Qwen workflow also needs rootless Docker and Ollama. After
@@ -132,13 +132,14 @@ MIRAGE installs from a Git checkout and embeds the checkout's complete commit
 identity in the binary. Install only from the commit you intend to run, and
 verify the reported identity afterward.
 
-**Release status:** `v1.4.3` adds workspace-bound MCP previews, a preview-only
-integration, and an operator review command. The local
+**Release status:** `v1.4.4` includes workspace-bound MCP previews, a preview-only
+integration, and an operator review command, and updates older Codex plugins
+during installation. The local
 Qwen agent remains available separately. `v*`
 releases are produced by a tag-driven workflow with standalone
 Linux/Windows binaries, checksums, CycloneDX SBOMs, and GitHub artifact
-attestations. The commands below install the `v1.4.3` release tag and embed its
-exact source commit. A source install from `main` uses the `1.4.3-dev` version.
+attestations. The commands below install the `v1.4.4` release tag and embed its
+exact source commit. A source install from `main` uses the `1.4.4-dev` version.
 See [release verification](docs/release.md).
 
 ### Windows 11 with WSL2
@@ -158,9 +159,9 @@ frontend and matching WSL backend.
 The shortest supported Windows installation is:
 
 ```powershell
-git clone --branch v1.4.3 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.4.4 https://github.com/MrGray17/Mirage.git
 cd Mirage
-.\scripts\install.ps1 -Version 1.4.3
+.\scripts\install.ps1 -Version 1.4.4
 ```
 
 For model-neutral plugin proposals, the installer is enough. `mirage setup`
@@ -185,7 +186,7 @@ mirage version
 mirage doctor
 ```
 
-`mirage version` must report `mirage 1.4.3`, a full 40-character lowercase Git
+`mirage version` must report `mirage 1.4.4`, a full 40-character lowercase Git
 commit, bridge protocol 1, and `platform=windows`. `mirage doctor` checks that
 the WSL backend has the same version, commit, and bridge protocol. It must report
 both `READY` and `EDIT READY` before the first local edit.
@@ -201,10 +202,10 @@ demo and local Qwen edit path also need the rootless-Docker security properties
 listed above. Run:
 
 ```bash
-git clone --branch v1.4.3 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.4.4 https://github.com/MrGray17/Mirage.git
 cd Mirage
 git status --short
-MIRAGE_VERSION=1.4.3 ./scripts/install.sh
+MIRAGE_VERSION=1.4.4 ./scripts/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mirage version
 ```
@@ -213,7 +214,7 @@ For model-neutral plugin proposals, the Linux installer is enough;
 `mirage setup` and `mirage doctor` check the separate Docker and Qwen runtime.
 
 The status command should print nothing. `mirage version` must report version
-`1.4.3`, the checkout's complete commit identity, and `platform=linux`.
+`1.4.4`, the checkout's complete commit identity, and `platform=linux`.
 
 ## Quick deterministic demo
 
@@ -299,9 +300,9 @@ installing the executable, use:
 
 | App | Install command |
 | --- | --- |
-| Codex | `codex plugin marketplace add MrGray17/Mirage --ref v1.4.3` then `codex plugin add mirage@mirage-marketplace` |
+| Codex | `codex plugin marketplace add MrGray17/Mirage --ref v1.4.4` then `codex plugin add mirage@mirage-marketplace` |
 | Claude Code | `claude plugin marketplace add MrGray17/Mirage` then `claude plugin install mirage@mirage-marketplace` |
-| OpenCode 2 | `opencode plugin add 'github:MrGray17/Mirage#v1.4.3::path:integrations/opencode-plugin'` |
+| OpenCode 2 | `opencode plugin add 'github:MrGray17/Mirage#v1.4.4::path:integrations/opencode-plugin'` |
 
 Restart the coding agent after installation. Ask it to use Mirage to edit one
 existing text file. In Claude Code, `/mirage:edit` invokes the bundled skill.
