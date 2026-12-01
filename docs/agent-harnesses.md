@@ -233,3 +233,21 @@ built, digest-pinned, acceptance-tested agent image.
 A verified policy rejection returns a structured `REJECTED` result over MCP, even though the direct CLI uses a nonzero exit. `COMMITTED_INCOMPLETE` means a real file replacement succeeded but a subsequent operation failed; inspect reality and evidence before retrying. The MCP `approved` field is a caller assertion, not independent proof of human consent. Only connect trusted harnesses that enforce explicit user approval.
 
 Native Linux MCP edits propagate request cancellation to the runtime, preserve independent cleanup deadlines, and check cancellation before the final file replacement. A cancellation after replacement cannot undo it. Windows/WSL still requires a cooperative backend cancellation protocol; the frontend does not kill a mutating backend merely because the MCP request was canceled. Read-only WSL probes have bounded deadlines.
+
+## Troubleshooting
+
+- `mirage` not found: open a new terminal after installation. If a GUI client
+  still cannot find it, use the absolute executable path emitted by
+  `mirage integration-config` on builds containing that command.
+- On Windows, WSL2 and a matching installed Linux backend are required. If
+  Ubuntu is missing, run `wsl --install -d Ubuntu` from an elevated terminal,
+  complete Ubuntu's first-run setup and rerun the installer.
+- On builds containing `mirage check`, run it to test the real model-neutral
+  preview in a private scratch project. `PLUGIN PREVIEW READY` means the
+  binary and its proposal backend can preview; it does not verify agent
+  registration, apply, or the optional sandboxed Qwen path.
+- If an agent reports no Mirage tools, restart it and inspect its MCP tool
+  list. Expect `mirage_capabilities` on new builds. A preview-only configuration
+  deliberately has no apply tool. Do not bypass that mode by using native writes.
+- If local Qwen editing is intended, use `mirage doctor` instead; it checks
+  the separate runtime and model prerequisites.

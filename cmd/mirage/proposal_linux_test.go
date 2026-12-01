@@ -186,3 +186,15 @@ func TestOperatorReviewRealProposalRoundTrip(t *testing.T) {
 		t.Fatalf("approved proposal did not commit: %q %v", data, err)
 	}
 }
+
+func TestIntegrationCheckRealPreview(t *testing.T) {
+	parent := t.TempDir()
+	t.Setenv("TMPDIR", t.TempDir())
+	if err := checkIntegrationPreview(context.Background(), runMCPProposalContext, parent); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("scratch cleanup: %v %v", entries, err)
+	}
+}

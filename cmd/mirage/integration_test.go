@@ -3,9 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -97,6 +100,48 @@ func TestOperatorReviewRequiresConfirmationAndReusesExactPreview(t *testing.T) {
 			}
 			if err != nil || len(calls) != 2 || calls[0].Mode != "preview" || calls[1].Mode != "apply" || calls[1].File != calls[0].File || calls[1].Content != calls[0].Content {
 				t.Fatalf("bad round trip: calls=%v err=%v", calls, err)
+			}
+		})
+	}
+}
+
+func TestIntegrationCheckIsPreviewOnlyAndCleansScratch(t *testing.T) {
+	for _, mutate := range []bool{false, true} {
+		t.Run(fmt.Sprint(mutate), func(t *testing.T) {
+			parent := t.TempDir()
+			runner := func(_ context.Context, args []string, in io.Reader, out, _ io.Writer) error {
+				if len(args) != 3 || args[0] != "propose" || args[1] != "--workspace" {
+					return errors.New("unexpected invocation")
+				}
+				var request proposalRequest
+				if err := json.NewDecoder(in).Decode(&request); err != nil {
+					return err
+				}
+				if request.Mode != "preview" || request.Approved {
+					return errors.New("readiness check attempted a commit")
+				}
+				target := filepath.Join(args[2], request.File)
+				before, err := os.ReadFile(target)
+				if err != nil {
+					return err
+				}
+				if mutate {
+					if err := os.WriteFile(target, []byte(request.Content), 0o600); err != nil {
+						return err
+					}
+				}
+				return json.NewEncoder(out).Encode(proposalResult{
+					Schema: "mirage.external-proposal/v1", Outcome: "PREVIEW", Source: "caller-supplied-content",
+					Preview: editPreviewSummary{Schema: "mirage.edit-preview/v1", Workspace: args[2], File: request.File, BeforeSHA256: fmt.Sprintf("sha256:%x", sha256.Sum256(before)), AfterSHA256: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(request.Content))), PlanHash: "sha256:" + strings.Repeat("a", 64), Diff: "review"},
+				})
+			}
+			err := checkIntegrationPreview(context.Background(), runner, parent)
+			if (err != nil) != mutate {
+				t.Fatalf("mutate=%t err=%v", mutate, err)
+			}
+			entries, err := os.ReadDir(parent)
+			if err != nil || len(entries) != 0 {
+				t.Fatalf("scratch cleanup: %v %v", entries, err)
 			}
 		})
 	}

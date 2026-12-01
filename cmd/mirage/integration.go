@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -11,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // runIntegrationConfig prints configuration only. It never modifies an agent's
@@ -181,4 +183,65 @@ func reviewProposal(ctx context.Context, runner mcpProposalRunner, workspace str
 		return err
 	}
 	return json.NewEncoder(stdout).Encode(result)
+}
+
+// runIntegrationCheck exercises the real model-neutral preview path in a
+// private scratch project. It never requests a commit or modifies a user's
+// project, and does not require an agent, Docker or a local model.
+func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("check", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if flags.NArg() != 0 {
+		return errors.New("usage: mirage check")
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return fmt.Errorf("locate user cache: %w", err)
+	}
+	if err := os.MkdirAll(cache, 0o700); err != nil {
+		return fmt.Errorf("prepare user cache: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := checkIntegrationPreview(ctx, runMCPProposalContext, cache); err != nil {
+		return fmt.Errorf("plugin preview check failed: %w; see docs/agent-harnesses.md", err)
+	}
+	_, err = fmt.Fprintln(stdout, "PLUGIN PREVIEW READY\nMirage verified a model-neutral preview without changing the scratch file.\nNo Docker, Ollama or model credentials required.\nRestart your agent and ask: Use Mirage to preview an edit to this file.\nAgent registration and apply are not tested by this check.")
+	return err
+}
+
+func checkIntegrationPreview(ctx context.Context, runner mcpProposalRunner, scratchParent string) (returnErr error) {
+	root, err := os.MkdirTemp(scratchParent, "mirage-check-")
+	if err != nil {
+		return err
+	}
+	defer func() { returnErr = errors.Join(returnErr, os.RemoveAll(root)) }()
+	const before = "Mirage preview check: before\n"
+	const after = "Mirage preview check: after\n"
+	target := filepath.Join(root, "check.txt")
+	if err := os.WriteFile(target, []byte(before), 0o600); err != nil {
+		return err
+	}
+	result, err := callProposalRunner(ctx, runner, root, proposalRequest{Mode: "preview", File: "check.txt", Content: after})
+	if err != nil {
+		return err
+	}
+	if result.Preview.File != "check.txt" || result.Preview.BeforeSHA256 != fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(before))) ||
+		result.Preview.AfterSHA256 != fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(after))) {
+		return errors.New("preview check returned unexpected file or content digests")
+	}
+	actual, err := os.ReadFile(target)
+	if err != nil {
+		return err
+	}
+	if string(actual) != before {
+		return errors.New("preview changed the scratch file")
+	}
+	return nil
 }

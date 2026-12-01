@@ -37,13 +37,18 @@ curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.2/scripts/inst
 irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.2/scripts/install-plugin.ps1 | iex
 ```
 
-Then ask your coding agent: **“Use Mirage to edit this file.”** It uses the
+Then ask your coding agent: **“Use Mirage to preview an edit to this file.”** It uses the
 model already selected in that agent. The installers also accept a specific
 harness (`--only claude` on Bash or `-Only claude` in PowerShell) when you run
 the downloaded script directly.
 Cursor and other MCP clients can run `mirage mcp`; see the
 [agent integration guide](docs/agent-harnesses.md). Mirage's security backend currently
 supports Linux and Windows with WSL2; macOS needs a supported Linux host.
+
+On builds with `mirage check`, run it to verify the plugin preview runtime
+without Docker, Ollama, a model API key, or changes to your project. It does not
+verify that your agent loaded the plugin. If the agent cannot find Mirage,
+restart it and see the [troubleshooting guide](docs/agent-harnesses.md#troubleshooting).
 
 For a shell-capable agent without a native Mirage plugin, install the portable
 skill after the Mirage installer:
