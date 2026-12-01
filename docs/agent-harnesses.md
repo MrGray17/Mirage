@@ -161,7 +161,7 @@ Read-only, versioned `mirage.integration-capabilities/v1` response describing
 cooperative or preview-only mode, MCP apply availability, edit scope, maximum file/content/review size,
 approval model and the absence of native tool interception or external-agent
 sandboxing. This does not check platform readiness; use `mirage_doctor` for
-runtime diagnostics. This tool is available in v1.4.4 and later.
+runtime diagnostics. This tool is available in v1.4.3 and later.
 
 ### `mirage_doctor`
 
