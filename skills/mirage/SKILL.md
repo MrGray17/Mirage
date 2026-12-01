@@ -5,6 +5,10 @@ description: Preview and apply one approved existing-file edit through Mirage, u
 
 # Edit with Mirage
 
+If `mirage_capabilities` is available, use it to discover the configured
+workspace and proposal limits. For a fixed workspace, omit `workspace` in
+both MCP calls and confirm that the returned workspace is the intended project.
+
 Use this skill when the user asks to make a Mirage-controlled file edit. The
 `mirage` executable must be installed on this machine.
 
@@ -17,7 +21,7 @@ JSON request on stdin. Serialize JSON with a real JSON library; do not
 interpolate complete file content into a shell command. The preview request is
 `{"mode":"preview","file":"relative/path","content":"complete new text"}`.
 
-Show the returned `preview.diff` to the user and wait for explicit approval of
+Show the resolved workspace and returned `preview.diff` to the user and wait for explicit approval of
 that exact change. Preview never modifies the project. Only after approval,
 submit the same file and content with `mode: "apply"`, `approved: true`, and
 `before_sha256`, `after_sha256`, and `plan_hash` from the nested `preview`

@@ -413,15 +413,15 @@ func currentIntegrationCapabilities(fixedWorkspace string) integrationCapabiliti
 		scope = "operator-configured-edit-path"
 	}
 	return integrationCapabilities{
-		Schema: "mirage.integration-capabilities/v1",
-		Version: buildinfo.Version,
-		Mode: "cooperative-proposal",
-		Workspace: fixedWorkspace,
-		WorkspaceScope: scope,
+		Schema:             "mirage.integration-capabilities/v1",
+		Version:            buildinfo.Version,
+		Mode:               "cooperative-proposal",
+		Workspace:          fixedWorkspace,
+		WorkspaceScope:     scope,
 		ProposalOperations: []string{"modify-existing-regular-file"},
-		MaxFiles: 1,
-		MaxContentBytes: maxMCPProposalBytes,
-		MaxReviewBytes: maxProposalReviewBytes,
-		ApprovalModel: "caller-asserted-exact-preview",
+		MaxFiles:           1,
+		MaxContentBytes:    maxMCPProposalBytes,
+		MaxReviewBytes:     maxProposalReviewBytes,
+		ApprovalModel:      "caller-asserted-exact-preview",
 	}
 }

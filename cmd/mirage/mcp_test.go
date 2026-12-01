@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MrGray17/Mirage/internal/cliapi"
@@ -378,9 +379,9 @@ func TestMCPCapabilitiesAndWorkspaceScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := t.TempDir()
-	calls := 0
+	var calls, localCalls atomic.Int32
 	proposalRunner := func(_ context.Context, args []string, _ io.Reader, stdout, _ io.Writer) error {
-		calls++
+		calls.Add(1)
 		if !reflect.DeepEqual(args, []string{"propose", "--workspace", fixed}) {
 			t.Fatalf("proposal args = %v", args)
 		}
@@ -391,6 +392,7 @@ func TestMCPCapabilitiesAndWorkspaceScope(t *testing.T) {
 		})
 	}
 	session := connectMCPTestClient(t, newScopedMirageMCPServer(func(context.Context, []string, io.Writer, io.Writer) error {
+		localCalls.Add(1)
 		return errors.New("unexpected local model runner")
 	}, proposalRunner, fixed))
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_capabilities", Arguments: map[string]any{}})
@@ -433,11 +435,11 @@ func TestMCPCapabilitiesAndWorkspaceScope(t *testing.T) {
 			t.Fatalf("%s accepted workspace override: %v %v", name, result, err)
 		}
 	}
-	if calls != 0 {
-		t.Fatal("rejected override reached proposal runner")
+	if calls.Load() != 0 || localCalls.Load() != 0 {
+		t.Fatal("rejected override reached an execution runner")
 	}
 	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_preview_proposal", Arguments: map[string]any{"file": "note.txt", "content": "new"}})
-	if err != nil || result.IsError || calls != 1 {
-		t.Fatalf("configured workspace was not used: %v %v calls=%d", result, err, calls)
+	if err != nil || result.IsError || calls.Load() != 1 {
+		t.Fatalf("configured workspace was not used: %v %v calls=%d", result, err, calls.Load())
 	}
 }
