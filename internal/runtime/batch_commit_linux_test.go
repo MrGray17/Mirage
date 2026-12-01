@@ -1,0 +1,140 @@
+//go:build linux
+
+package runtime
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/MrGray17/Mirage/internal/runtime/tree"
+	"github.com/MrGray17/Mirage/internal/runtime/workspace"
+)
+
+func batchTestText(text string) *string { return &text }
+
+func batchTestPlan(t *testing.T) BatchPlan {
+	t.Helper()
+	root := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("before"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	real, snapshot, err := workspace.SnapshotForProposal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return BatchPlan{
+		Workspace: real,
+		Baseline:  snapshot.Identity(),
+		PlanHash:   "sha256:" + strings.Repeat("a", 64),
+		Effects: []BatchEffect{
+			{Operation: tree.OperationModify, File: "a.txt", Before: batchTestText("before"), After: batchTestText("after"), Mode: 0o644},
+			{Operation: tree.OperationDelete, File: "b.txt", Before: batchTestText("before"), Mode: 0o644},
+			{Operation: tree.OperationCreate, File: "c.txt", After: batchTestText("created"), Mode: 0o644},
+		},
+	}
+}
+
+func TestBatchCommitCreatesModifiesDeletes(t *testing.T) {
+	plan := batchTestPlan(t)
+	if err := CommitBatch(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"a.txt": "after", "c.txt": "created"} {
+		got, err := os.ReadFile(filepath.Join(plan.Workspace, name))
+		if err != nil || string(got) != want {
+			t.Fatalf("%s = %q %v", name, got, err)
+		}
+	}
+	for _, name := range []string{"b.txt", BatchJournalName, stageName(plan, 0), stageName(plan, 2)} {
+		if _, err := os.Lstat(filepath.Join(plan.Workspace, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("unexpected retained path %q: %v", name, err)
+		}
+	}
+}
+
+func TestBatchCommitFailureBoundariesRequireRecovery(t *testing.T) {
+	for stop := 0; stop <= 3; stop++ {
+		plan := batchTestPlan(t)
+		err := commitBatch(context.Background(), plan, func(index int) error {
+			if index == stop {
+				return errors.New("injected interruption")
+			}
+			return nil
+		})
+		if !errors.Is(err, ErrBatchRecovery) {
+			t.Fatalf("stop=%d: %v", stop, err)
+		}
+		report, err := InspectBatch(plan.Workspace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(report.Observations) != len(plan.Effects) {
+			t.Fatalf("incomplete report: %+v", report)
+		}
+		for index, observation := range report.Observations {
+			want := "BEFORE_OBSERVED"
+			if index < stop {
+				want = "AFTER_OBSERVED"
+			}
+			if observation.State != want || observation.File != plan.Effects[index].File {
+				t.Fatalf("stop=%d index=%d observation=%+v want=%s", stop, index, observation, want)
+			}
+		}
+		if _, _, err := workspace.SnapshotForProposal(plan.Workspace); err == nil {
+			t.Fatal("pending batch did not block later snapshots")
+		}
+		if err := CommitBatch(context.Background(), plan); err == nil {
+			t.Fatal("pending batch did not block retry")
+		}
+		second, err := InspectBatch(plan.Workspace)
+		if err != nil || !reflect.DeepEqual(report, second) {
+			t.Fatalf("inspection changed recovery state: %+v %v", second, err)
+		}
+	}
+}
+
+func TestBatchCommitRejectsStaleAndUnsafePlansBeforeIntent(t *testing.T) {
+	for _, modify := range []func(*BatchPlan){
+		func(plan *BatchPlan) { plan.Effects[0].Before = batchTestText("wrong") },
+		func(plan *BatchPlan) { plan.Effects[0].File = "../escape" },
+		func(plan *BatchPlan) { plan.Effects[2].File = "a.txt" },
+		func(plan *BatchPlan) { plan.Baseline = "sha256:" + strings.Repeat("b", 64) },
+	} {
+		plan := batchTestPlan(t)
+		modify(&plan)
+		if err := CommitBatch(context.Background(), plan); err == nil {
+			t.Fatal("accepted invalid plan")
+		}
+		if _, err := os.Stat(filepath.Join(plan.Workspace, BatchJournalName)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("invalid plan left intent: %v", err)
+		}
+	}
+}
+
+func TestBatchCommitPreservesUnexpectedCreateTarget(t *testing.T) {
+	plan := batchTestPlan(t)
+	err := commitBatch(context.Background(), plan, func(index int) error {
+		if index == 2 {
+			return os.WriteFile(filepath.Join(plan.Workspace, "c.txt"), []byte("external"), 0o644)
+		}
+		return nil
+	})
+	if !errors.Is(err, ErrBatchRecovery) {
+		t.Fatalf("unexpected outcome: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(plan.Workspace, "c.txt"))
+	if err != nil || string(data) != "external" {
+		t.Fatalf("overwrote external file: %q %v", data, err)
+	}
+	report, err := InspectBatch(plan.Workspace)
+	if err != nil || report.Observations[2].State != "OTHER_OR_UNAVAILABLE" {
+		t.Fatalf("unexpected recovery report: %+v %v", report, err)
+	}
+}
