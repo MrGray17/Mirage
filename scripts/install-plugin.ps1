@@ -2,7 +2,7 @@
 param(
     [ValidateSet('all', 'codex', 'claude', 'opencode', 'none')]
     [string]$Only = 'all',
-    [string]$Version = '1.4.2',
+    [string]$Version = '1.4.3',
     [string]$Distribution = ''
 )
 
