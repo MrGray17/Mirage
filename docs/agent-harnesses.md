@@ -74,7 +74,95 @@ Codex, Claude Code, and OpenCode plugin packages are in
 `integrations/opencode-plugin/`. OpenCode 1 users can use the native MCP
 configuration example in `integrations/opencode.jsonc`.
 
+## Cursor and other stdio clients
+
+After installing the Mirage executable, merge the `mirage` entry from
+[`integrations/cursor.mcp.json`](../integrations/cursor.mcp.json) into your
+Cursor project `.cursor/mcp.json` or global `~/.cursor/mcp.json` configuration.
+Preserve other server entries. See the [Cursor MCP documentation](https://cursor.com/docs/mcp).
+Restart the client and use its tool discovery to confirm Mirage is connected.
+This is an experimental manual MCP configuration, not a published Cursor
+marketplace plugin. The configuration is checked against the documented stdio
+fields, but a real Cursor client round trip has not yet been verified.
+
+To restrict the editing tools to a particular project, an operator can configure
+`mirage mcp --workspace /absolute/path/to/project` (use a native Windows path
+for the Windows frontend). Omit the `workspace` tool argument when using this
+mode, or repeat the exact `fixed_workspace` from capabilities. A different
+explicit workspace argument is rejected. In scoped MCP previews, `workspace`
+is the reusable frontend selector; if the resolved backend path differs,
+`backend_workspace` preserves that path for review (for example, Windows
+`C:\project` versus WSL `/mnt/c/project`). Never pass `backend_workspace`
+as the workspace argument. The diff and hashes continue to describe the
+actual backend change. This restricts workspace selection through Mirage's
+edit API; it is not an OS sandbox, does
+not constrain the agent's other tools, and does not pin a directory inode across
+requests. Configure the server in a trusted client configuration, not one that
+the agent can silently change.
+
+## Generic configuration generator
+
+For builds containing this command, run:
+
+```text
+mirage integration-config --workspace /absolute/path/to/project
+mirage integration-config --client codex --workspace /absolute/path/to/project
+mirage integration-config --client opencode --workspace /absolute/path/to/project
+```
+
+The default output is an `mcpServers` JSON configuration for clients using that
+convention (including Cursor and Claude Code). Codex output is TOML and the
+OpenCode output follows the checked-in `mcp.servers` configuration example.
+All use the current executable's absolute path, avoiding GUI PATH lookup
+problems. Inspect and merge the output into the client's configuration;
+the generator does not install clients or overwrite configuration files.
+Actual client compatibility must be validated in the target client.
+
+## Operator review mode
+
+For an agent that should only propose via MCP, generate a fixed-scope configuration:
+
+```text
+mirage integration-config --workspace /absolute/path/to/project --preview-only
+```
+
+The server advertises only `mirage_capabilities` and `mirage_preview_proposal`.
+Its MCP endpoint cannot invoke an apply tool or the local Qwen tools.
+The operator can save the agent's proposed complete file content as a JSON file
+with exactly these fields (keep the request outside the workspace):
+
+```json
+{"file":"note.txt","content":"new text\n"}
+```
+
+Then, in a separate trusted terminal, the operator runs:
+
+```text
+mirage review-proposal --workspace /absolute/path/to/project --request proposal.json
+```
+
+Mirage recomputes the preview itself, presents its escaped diff and requires
+the operator to type `apply` followed by Enter. It applies the identical in-memory
+request and preview hashes; a changed visible workspace snapshot is rejected
+by the existing commit path. There is no skip-confirmation flag.
+
+This separates MCP invocation authority, not human identity.
+An agent with shell access under the same OS account can still run other commands,
+write files directly, or launch its own Mirage process. Use a trusted client with
+restricted tools, or the isolated runtime for stronger enforcement. Do not
+treat the terminal prompt as a cryptographic human approval mechanism.
+
 ## Tools
+
+
+### `mirage_capabilities`
+
+Read-only, versioned `mirage.integration-capabilities/v1` response describing
+cooperative or preview-only mode, MCP apply availability, edit scope, maximum file/content/review size,
+approval model and the absence of native tool interception or external-agent
+sandboxing. This does not check platform readiness; use `mirage_doctor` for
+runtime diagnostics. This tool is introduced after v1.4.2 and requires a build
+that contains it.
 
 ### `mirage_doctor`
 
@@ -86,14 +174,18 @@ Qwen edit tools.
 Pass `file`, complete UTF-8 `content` proposed by the harness's current model,
 and optionally `workspace`. The file must exist and be a regular file. Mirage
 returns a quoted diff, source and proposed SHA-256 digests, and a plan hash.
-It does not modify the project. Show the diff to the user.
+It does not modify the project. Show the resolved workspace and diff to the user.
 
 ### `mirage_apply_proposal`
 
-After approval, pass the same `file`, `content`, and `workspace`, plus
+After approval, pass the same `file` and `content`, and the same `workspace`
+selector (omit it for fixed scope if omitted during preview), plus
 `before_sha256`, `after_sha256`, and `plan_hash` from the preview and
 `approved: true`. Mirage rejects changed content, a changed project snapshot,
 or a missing approval assertion. A successful response says `COMMITTED`.
+The plan hash binds the resolved workspace path, visible baseline, target and
+exact bytes. Previews produced by older builds must be regenerated after an
+upgrade; identical files in different projects cannot share approval hashes.
 This path accepts up to 256 KiB of UTF-8 text without NUL bytes. It does not
 produce the Qwen run receipt or claim to sandbox the harness's model.
 
@@ -109,7 +201,8 @@ Show the diff to the user before requesting approval.
 Edits exactly one existing regular file. Inputs are `file`, `task`, optional
 `workspace`, optional `output_dir`, `expected_before_sha256`,
 `expected_after_sha256`, and `approved`. Supply both digests from the approved
-preview, with the same file, task, and workspace. The caller must set
+preview, with the same file, task, and workspace selector (omit it for fixed
+scope if omitted during preview). The caller must set
 `approved: true` only after the user approved that preview. Qwen runs again;
 Mirage rejects a changed source or different proposed file before commit.
 
@@ -140,3 +233,21 @@ built, digest-pinned, acceptance-tested agent image.
 A verified policy rejection returns a structured `REJECTED` result over MCP, even though the direct CLI uses a nonzero exit. `COMMITTED_INCOMPLETE` means a real file replacement succeeded but a subsequent operation failed; inspect reality and evidence before retrying. The MCP `approved` field is a caller assertion, not independent proof of human consent. Only connect trusted harnesses that enforce explicit user approval.
 
 Native Linux MCP edits propagate request cancellation to the runtime, preserve independent cleanup deadlines, and check cancellation before the final file replacement. A cancellation after replacement cannot undo it. Windows/WSL still requires a cooperative backend cancellation protocol; the frontend does not kill a mutating backend merely because the MCP request was canceled. Read-only WSL probes have bounded deadlines.
+
+## Troubleshooting
+
+- `mirage` not found: open a new terminal after installation. If a GUI client
+  still cannot find it, use the absolute executable path emitted by
+  `mirage integration-config` on builds containing that command.
+- On Windows, WSL2 and a matching installed Linux backend are required. If
+  Ubuntu is missing, run `wsl --install -d Ubuntu` from an elevated terminal,
+  complete Ubuntu's first-run setup and rerun the installer.
+- On builds containing `mirage check`, run it to test the real model-neutral
+  preview in a private scratch project. `PLUGIN PREVIEW READY` means the
+  binary and its proposal backend can preview; it does not verify agent
+  registration, apply, or the optional sandboxed Qwen path.
+- If an agent reports no Mirage tools, restart it and inspect its MCP tool
+  list. Expect `mirage_capabilities` on new builds. A preview-only configuration
+  deliberately has no apply tool. Do not bypass that mode by using native writes.
+- If local Qwen editing is intended, use `mirage doctor` instead; it checks
+  the separate runtime and model prerequisites.

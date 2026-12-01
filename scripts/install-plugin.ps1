@@ -11,7 +11,7 @@ if (-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -
     throw 'Mirage currently publishes a Windows x64 frontend only.'
 }
 if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
-    throw 'Install WSL2 with Ubuntu first, then rerun this command.'
+    throw 'Install WSL2 with Ubuntu: run wsl --install -d Ubuntu in an elevated terminal, finish first-run setup, then rerun this installer.'
 }
 
 function Invoke-WSLExact {
@@ -33,6 +33,7 @@ function Get-BuildInfo {
 
 $distributions = @(& wsl.exe --list --quiet | ForEach-Object { $_.Trim([char]0).Trim() } | Where-Object { $_ -and $_ -notlike 'docker-desktop*' })
 if ($LASTEXITCODE -ne 0) { throw 'Could not list WSL distributions.' }
+if ($distributions.Count -eq 0) { throw 'No WSL distribution found. Run wsl --install -d Ubuntu and complete first-run setup.' }
 if (-not $Distribution) {
     if ('Ubuntu' -in $distributions) { $Distribution = 'Ubuntu' }
     elseif ($distributions.Count -eq 1) { $Distribution = $distributions[0] }
@@ -172,6 +173,13 @@ try {
     if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+$helpText = (& $frontend help) -join "`n"
+if ($LASTEXITCODE -ne 0) { throw 'Could not read installed Mirage help.' }
+if ($helpText.Contains('  mirage check')) {
+    & $frontend check
+    if ($LASTEXITCODE -ne 0) { throw 'Mirage is installed, but its preview check failed. See the agent integration guide.' }
+}
+
 function Install-MiragePlugin {
     param([string]$Harness)
     if (-not (Get-Command $Harness -ErrorAction SilentlyContinue)) {
@@ -218,7 +226,11 @@ function Install-MiragePlugin {
             $pluginList = (& opencode plugin list 2>$null) -join "`n"
             $currentMatch = [regex]::Match($pluginList, '(?m)^mirage\s+\S+\s+(\S+)')
             $currentPlugin = if ($currentMatch.Success) { $currentMatch.Groups[1].Value } else { '' }
-            if ($currentPlugin -and $currentPlugin -ne $targetPlugin) {
+            if ($currentPlugin -eq $targetPlugin) {
+                Write-Host 'OpenCode already has the requested Mirage plugin.'
+                break
+            }
+            if ($currentPlugin) {
                 & opencode plugin remove $currentPlugin
                 if ($LASTEXITCODE -ne 0) { throw 'Could not remove the old OpenCode plugin.' }
             }
@@ -230,7 +242,22 @@ function Install-MiragePlugin {
 }
 
 if ($Only -eq 'all') {
-    foreach ($harness in @('codex', 'claude', 'opencode')) { Install-MiragePlugin -Harness $harness }
+    $failures = @()
+    $found = 0
+    foreach ($harness in @('codex', 'claude', 'opencode')) {
+        if (-not (Get-Command $harness -ErrorAction SilentlyContinue)) { continue }
+        $found++
+        try { Install-MiragePlugin -Harness $harness } catch {
+            $failures += $harness
+            Write-Warning "$harness registration failed: $($_.Exception.Message)"
+        }
+    }
+    if ($found -eq 0) {
+        Write-Host 'Mirage is installed. No supported coding-agent CLI was found. See the agent integration guide for other clients.'
+    }
+    if ($failures.Count -gt 0) { throw "Mirage is installed, but registration failed for: $($failures -join ', '). Rerun with -Only and the affected agent name." }
 } elseif ($Only -ne 'none') {
     Install-MiragePlugin -Harness $Only
 }
+Write-Host 'Next: restart your agent and ask it to use Mirage to preview an edit.'
+Write-Host 'Help: https://github.com/MrGray17/Mirage/blob/main/docs/agent-harnesses.md'

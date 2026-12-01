@@ -1,10 +1,22 @@
 # MIRAGE
 
-MIRAGE is a transactional security runtime for untrusted AI coding agents.
-An agent works in an isolated disposable workspace; MIRAGE freezes the final
-state, independently determines what changed, checks the result against a
-deterministic contract, and lets only the exact verified mutation cross into
-reality.
+**Git gives developers version control. MIRAGE aims to give AI agents
+controlled transactional execution.**
+
+MIRAGE is a model-agnostic transactional security runtime for AI coding agents.
+Use the model and coding agent you already prefer. The cooperative plugin
+previews and commits exact proposed file bytes; the separate isolated runtime
+executes supported agents in a disposable workspace and reconciles their
+effects before commit.
+
+The plugin does not intercept an agent's independent write tools. Its
+guarantees cover edits actually routed through MIRAGE, not every action the
+agent can perform.
+
+For other compatible clients, generate a configuration with `mirage integration-config`.
+A fixed-scope `--preview-only` MCP session also supports separate operator review
+via `mirage review-proposal`. These commands require a build containing the new
+integration functionality. See the [agent integration guide](docs/agent-harnesses.md).
 
 ## Install in one command
 
@@ -25,12 +37,18 @@ curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.2/scripts/inst
 irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.2/scripts/install-plugin.ps1 | iex
 ```
 
-Then ask your coding agent: **“Use Mirage to edit this file.”** It uses the
+Then ask your coding agent: **“Use Mirage to preview an edit to this file.”** It uses the
 model already selected in that agent. The installers also accept a specific
 harness (`--only claude` on Bash or `-Only claude` in PowerShell) when you run
 the downloaded script directly.
-Other MCP clients can run `mirage mcp`. Mirage's security backend currently
+Cursor and other MCP clients can run `mirage mcp`; see the
+[agent integration guide](docs/agent-harnesses.md). Mirage's security backend currently
 supports Linux and Windows with WSL2; macOS needs a supported Linux host.
+
+On builds with `mirage check`, run it to verify the plugin preview runtime
+without Docker, Ollama, a model API key, or changes to your project. It does not
+verify that your agent loaded the plugin. If the agent cannot find Mirage,
+restart it and see the [troubleshooting guide](docs/agent-harnesses.md#troubleshooting).
 
 For a shell-capable agent without a native Mirage plugin, install the portable
 skill after the Mirage installer:
@@ -75,7 +93,7 @@ trusted execution facts
 → Observatory / CLI
 ```
 
-The real workspace is never mounted into the agent container. The rootless
+In the isolated runtime, the real workspace is never mounted into the agent container. The rootless
 sandbox has `network=none`, a read-only root filesystem, no Docker socket, no
 host home or credentials, dropped capabilities, no-new-privileges, bounded
 CPU/memory/PIDs/time/output, and a hard writable-workspace quota.
@@ -102,7 +120,7 @@ CPU/memory/PIDs/time/output, and a hard writable-workspace quota.
 - deterministic Git commit and create-only GitHub branch-publication
   foundations.
 
-MIRAGE does not depend on model obedience. Malformed model output fails closed,
+The isolated runtime does not depend on model obedience. Malformed model output fails closed,
 and an unauthorized final mutation is rejected even when the model completed
 its requested edit inside the disposable workspace.
 

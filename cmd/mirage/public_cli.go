@@ -26,7 +26,8 @@ Transactional security runtime for AI agents
 
 Use with any coding-agent model (no Mirage model setup):
   Install the Mirage plugin in Codex, Claude Code, or OpenCode.
-  See https://github.com/MrGray17/Mirage#use-mirage-as-a-coding-agent-plugin
+  See https://github.com/MrGray17/Mirage/blob/main/docs/agent-harnesses.md
+  Check plugin runtime readiness: mirage check
   Other MCP clients can run: mirage mcp
   Apps without MCP can send JSON to: mirage propose --workspace <project>
 
@@ -42,7 +43,10 @@ Edit one existing file with local Qwen:
 Usage:
   mirage run [malicious|benign] [--open] [--json]
   mirage edit [options] <file> <task>
-  mirage mcp
+  mirage check
+  mirage mcp [--workspace DIR] [--preview-only]
+  mirage integration-config [--workspace DIR] [--preview-only] [--client mcp|codex|opencode]
+  mirage review-proposal --workspace DIR --request FILE
   mirage propose [--workspace DIR] < request.json
   mirage setup
   mirage doctor [--json]

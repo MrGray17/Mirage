@@ -15,7 +15,11 @@ case "$harness" in
   all|codex|claude|opencode|none) ;;
   *) echo "Usage: install-plugin.sh [--only codex|claude|opencode|none]" >&2; exit 2 ;;
 esac
-[[ "$(uname -s)" == Linux ]] || { echo "Use the PowerShell installer on Windows." >&2; exit 1; }
+case "$(uname -s)" in
+  Linux) ;;
+  Darwin) echo "Native macOS is not supported yet. Use Mirage on a Linux host." >&2; exit 1 ;;
+  *) echo "Use the PowerShell installer on Windows." >&2; exit 1 ;;
+esac
 for tool in curl sha256sum install mktemp; do
   command -v "$tool" >/dev/null || { echo "Missing required command: $tool" >&2; exit 1; }
 done
@@ -81,6 +85,10 @@ if [[ "$first_install" == true ]]; then
   echo "Have a good time! :)"
 fi
 echo "Installed $("$target" version)"
+# Older release binaries intentionally remain installable.
+if "$target" help | grep -Fq "  mirage check"; then
+  "$target" check || { echo "Mirage is installed, but its preview check failed. See https://github.com/MrGray17/Mirage/blob/main/docs/agent-harnesses.md#troubleshooting" >&2; exit 1; }
+fi
 
 install_harness() {
   local name="$1"
@@ -99,29 +107,33 @@ install_harness() {
         return 0
       fi
       if codex plugin marketplace list --json 2>/dev/null | grep -Fq '"name": "mirage-marketplace"'; then
-        codex plugin marketplace remove mirage-marketplace
+        codex plugin marketplace remove mirage-marketplace || return 1
       fi
-      codex plugin marketplace add MrGray17/Mirage --ref "v$version"
-      codex plugin add mirage@mirage-marketplace
+      codex plugin marketplace add MrGray17/Mirage --ref "v$version" || return 1
+      codex plugin add mirage@mirage-marketplace || return 1
       ;;
     claude)
       if claude plugin list 2>/dev/null | grep -Fq 'mirage@mirage-marketplace'; then
-        claude plugin marketplace update mirage-marketplace
-        claude plugin update mirage@mirage-marketplace
+        claude plugin marketplace update mirage-marketplace || return 1
+        claude plugin update mirage@mirage-marketplace || return 1
       else
         if ! claude plugin marketplace list 2>/dev/null | grep -Fq 'mirage-marketplace'; then
-          claude plugin marketplace add MrGray17/Mirage
+          claude plugin marketplace add MrGray17/Mirage || return 1
         fi
-        claude plugin install mirage@mirage-marketplace
+        claude plugin install mirage@mirage-marketplace || return 1
       fi
       ;;
     opencode)
       target_plugin="github:MrGray17/Mirage#v${version}::path:integrations/opencode-plugin"
       current_plugin="$(opencode plugin list 2>/dev/null | awk '$1 == "mirage" { print $3; exit }')"
-      if [[ -n "$current_plugin" && "$current_plugin" != "$target_plugin" ]]; then
-        opencode plugin remove "$current_plugin"
+      if [[ "$current_plugin" == "$target_plugin" ]]; then
+        echo "OpenCode already has the requested Mirage plugin."
+        return 0
       fi
-      opencode plugin add "$target_plugin"
+      if [[ -n "$current_plugin" ]]; then
+        opencode plugin remove "$current_plugin" || return 1
+      fi
+      opencode plugin add "$target_plugin" || return 1
       ;;
   esac
   echo "Configured Mirage for $name. Open a new terminal and restart it to load the plugin."
@@ -129,17 +141,29 @@ install_harness() {
 
 if [[ "$harness" == all ]]; then
   found=0
+  failures=()
   for name in codex claude opencode; do
     if command -v "$name" >/dev/null; then
       found=$((found + 1))
-      install_harness "$name"
+      if ! install_harness "$name"; then
+        failures+=("$name")
+      fi
     fi
   done
   if [[ "$found" -eq 0 ]]; then
-    echo "Mirage is installed. No supported coding-agent CLI was found; install one, then rerun this command."
+    echo "Mirage is installed. No supported coding-agent CLI was found."
+    echo "For other MCP clients, run mirage integration-config if supported, or see the agent integration guide."
+  fi
+  if (( ${#failures[@]} > 0 )); then
+    printf "Mirage is installed, but registration failed for: %s\n" "${failures[*]}" >&2
+    echo "Rerun the installer with --only and the affected agent name." >&2
+    exit 1
   fi
 elif [[ "$harness" != none ]]; then
   install_harness "$harness"
 else
-  echo "Mirage is ready. Run 'mirage help' to see its commands."
+  echo "Mirage binary installed. Run 'mirage help' to see its commands."
 fi
+
+echo "Next: restart your agent and ask it to use Mirage to preview an edit."
+echo "Help: https://github.com/MrGray17/Mirage/blob/main/docs/agent-harnesses.md"

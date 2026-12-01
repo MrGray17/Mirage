@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MrGray17/Mirage/internal/cliapi"
@@ -32,7 +33,7 @@ func TestMCPStdioProcessHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Tools) != 6 || result.Tools[0].Name != "mirage_apply_proposal" || result.Tools[1].Name != "mirage_doctor" || result.Tools[2].Name != "mirage_edit_file" || result.Tools[3].Name != "mirage_preview_edit" || result.Tools[4].Name != "mirage_preview_proposal" || result.Tools[5].Name != "mirage_verify_receipt" {
+	if len(result.Tools) != 7 || result.Tools[0].Name != "mirage_apply_proposal" || result.Tools[1].Name != "mirage_capabilities" || result.Tools[2].Name != "mirage_doctor" || result.Tools[3].Name != "mirage_edit_file" || result.Tools[4].Name != "mirage_preview_edit" || result.Tools[5].Name != "mirage_preview_proposal" || result.Tools[6].Name != "mirage_verify_receipt" {
 		t.Fatalf("stdio tools = %#v", result.Tools)
 	}
 }
@@ -52,6 +53,7 @@ func TestHarnessIntegrationManifestsAreValidAndLaunchMirageMCP(t *testing.T) {
 	root := filepath.Join("..", "..", "integrations")
 	jsonFiles := []string{
 		"claude-code.mcp.json",
+		"cursor.mcp.json",
 		"opencode.jsonc",
 		filepath.Join("agent-plugin", "plugin.json"),
 		filepath.Join("agent-plugin", "mcp.json"),
@@ -70,6 +72,7 @@ func TestHarnessIntegrationManifestsAreValidAndLaunchMirageMCP(t *testing.T) {
 	}
 	for _, relative := range []string{
 		"claude-code.mcp.json",
+		"cursor.mcp.json",
 		filepath.Join("agent-plugin", "mcp.json"),
 		filepath.Join("claude-plugin", ".mcp.json"),
 	} {
@@ -80,6 +83,13 @@ func TestHarnessIntegrationManifestsAreValidAndLaunchMirageMCP(t *testing.T) {
 		if !bytes.Contains(encoded, []byte(`"command": "mirage"`)) || !bytes.Contains(encoded, []byte(`"args": ["mcp"]`)) {
 			t.Fatalf("%s does not launch 'mirage mcp'", relative)
 		}
+	}
+	cursor, err := os.ReadFile(filepath.Join(root, "cursor.mcp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(cursor, []byte(`"type": "stdio"`)) {
+		t.Fatal("Cursor configuration must declare the stdio transport")
 	}
 	codex, err := os.ReadFile(filepath.Join(root, "codex.config.toml"))
 	if err != nil {
@@ -98,7 +108,7 @@ func TestMCPClientDiscoversNarrowAnnotatedTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantNames := []string{"mirage_apply_proposal", "mirage_doctor", "mirage_edit_file", "mirage_preview_edit", "mirage_preview_proposal", "mirage_verify_receipt"}
+	wantNames := []string{"mirage_apply_proposal", "mirage_capabilities", "mirage_doctor", "mirage_edit_file", "mirage_preview_edit", "mirage_preview_proposal", "mirage_verify_receipt"}
 	gotNames := make([]string, 0, len(result.Tools))
 	for _, tool := range result.Tools {
 		gotNames = append(gotNames, tool.Name)
@@ -136,7 +146,7 @@ func TestMCPEditCallsMachineInterfaceAndReturnsValidatedEvidence(t *testing.T) {
 			"edit", "--yes", "--format", "json", "--expect-before-sha256", beforeDigest, "--expect-after-sha256", expectedDigest,
 			"--workspace", workspace,
 			"--output-dir", outputDir,
-			"README.md", "Improve the introduction",
+			"--", "README.md", "Improve the introduction",
 		}
 		if !reflect.DeepEqual(args, want) {
 			t.Fatalf("MCP edit args = %#v, want %#v", args, want)
@@ -175,7 +185,7 @@ func TestMCPPreviewReturnsValidatedProposal(t *testing.T) {
 	digest := "sha256:" + strings.Repeat("a", 64)
 	proposal := editPreviewSummary{Schema: "mirage.edit-preview/v1", Workspace: workspace, File: "README.md", BeforeSHA256: digest, AfterSHA256: digest, PlanHash: digest, Diff: "verified change\n"}
 	session := connectMCPTestClient(t, newMirageMCPServer(func(args []string, stdout, stderr io.Writer) error {
-		want := []string{"edit", "--preview", "--format", "json", "--workspace", workspace, "README.md", "Improve the introduction"}
+		want := []string{"edit", "--preview", "--format", "json", "--workspace", workspace, "--", "README.md", "Improve the introduction"}
 		if !reflect.DeepEqual(args, want) {
 			t.Fatalf("preview args = %#v, want %#v", args, want)
 		}
@@ -367,5 +377,176 @@ func TestMCPEditPreservesRejectedSummaryOnNonzeroExit(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMCPCapabilitiesAndWorkspaceScope(t *testing.T) {
+	fixed, err := resolveMCPWorkspace(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	// Simulate a WSL backend returning a different path representation.
+	backend := "/mnt/c/mirage-project"
+	var calls, localCalls atomic.Int32
+	proposalRunner := func(_ context.Context, args []string, stdin io.Reader, stdout, _ io.Writer) error {
+		calls.Add(1)
+		if !reflect.DeepEqual(args, []string{"propose", "--workspace", fixed}) {
+			t.Fatalf("proposal args = %v", args)
+		}
+		var request proposalRequest
+		if err := json.NewDecoder(stdin).Decode(&request); err != nil {
+			return err
+		}
+		digest := "sha256:" + strings.Repeat("a", 64)
+		outcome := "PREVIEW"
+		if request.Mode == "apply" {
+			if !request.Approved || request.BeforeSHA256 != digest || request.AfterSHA256 != digest || request.PlanHash != digest {
+				return errors.New("apply lost approval or hashes")
+			}
+			outcome = "COMMITTED"
+		}
+		return json.NewEncoder(stdout).Encode(proposalResult{
+			Schema: "mirage.external-proposal/v1", Outcome: outcome, Source: "caller-supplied-content",
+			Preview: editPreviewSummary{Schema: "mirage.edit-preview/v1", Workspace: backend, File: "note.txt", BeforeSHA256: digest, AfterSHA256: digest, PlanHash: digest, Diff: "review"},
+		})
+	}
+	session := connectMCPTestClient(t, newScopedMirageMCPServer(func(context.Context, []string, io.Writer, io.Writer) error {
+		localCalls.Add(1)
+		return errors.New("unexpected local model runner")
+	}, proposalRunner, fixed))
+	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_capabilities", Arguments: map[string]any{}})
+	if err != nil || result.IsError {
+		t.Fatalf("capabilities: %v %v", result, err)
+	}
+	data, err := json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var capabilities integrationCapabilities
+	if err := json.Unmarshal(data, &capabilities); err != nil {
+		t.Fatal(err)
+	}
+	if capabilities.Schema != "mirage.integration-capabilities/v1" || capabilities.Workspace != fixed || capabilities.MaxFiles != 1 || capabilities.RequiresLocalModel || capabilities.RequiresDocker || capabilities.Interception || capabilities.ExternalAgentSandboxed || capabilities.PlatformReadinessVerified {
+		t.Fatalf("incorrect capabilities: %+v", capabilities)
+	}
+	for _, name := range []string{"mirage_preview_proposal", "mirage_apply_proposal", "mirage_preview_edit", "mirage_edit_file"} {
+		digest := "sha256:" + strings.Repeat("a", 64)
+		args := map[string]any{"file": "note.txt", "workspace": other}
+		switch name {
+		case "mirage_preview_proposal", "mirage_apply_proposal":
+			args["content"] = "new"
+			if name == "mirage_apply_proposal" {
+				args["approved"] = true
+				args["before_sha256"] = digest
+				args["after_sha256"] = digest
+				args["plan_hash"] = digest
+			}
+		default:
+			args["task"] = "change"
+			if name == "mirage_edit_file" {
+				args["approved"] = true
+				args["expected_before_sha256"] = digest
+				args["expected_after_sha256"] = digest
+			}
+		}
+		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil || !result.IsError {
+			t.Fatalf("%s accepted workspace override: %v %v", name, result, err)
+		}
+	}
+	if calls.Load() != 0 || localCalls.Load() != 0 {
+		t.Fatal("rejected override reached an execution runner")
+	}
+	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_preview_proposal", Arguments: map[string]any{"file": "note.txt", "content": "new"}})
+	if err != nil || result.IsError || calls.Load() != 1 {
+		t.Fatalf("configured workspace was not used: %v %v calls=%d", result, err, calls.Load())
+	}
+	data, err = json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var preview proposalResult
+	if err := json.Unmarshal(data, &preview); err != nil {
+		t.Fatal(err)
+	}
+	if preview.Preview.Workspace != fixed || preview.Preview.BackendWorkspace != backend || preview.Preview.Diff != "review" {
+		t.Fatalf("preview lost workspace selector or backend evidence: %+v", preview)
+	}
+	apply := map[string]any{
+		"file": "note.txt", "content": "new", "approved": true,
+		"before_sha256": preview.Preview.BeforeSHA256, "after_sha256": preview.Preview.AfterSHA256, "plan_hash": preview.Preview.PlanHash,
+	}
+	apply["workspace"] = backend
+	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: apply})
+	if err != nil || !result.IsError || calls.Load() != 1 {
+		t.Fatalf("backend path was accepted as selector: %v %v calls=%d", result, err, calls.Load())
+	}
+	apply["workspace"] = preview.Preview.Workspace
+	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: apply})
+	if err != nil || result.IsError || calls.Load() != 2 {
+		t.Fatalf("preview workspace did not round trip: %v %v calls=%d", result, err, calls.Load())
+	}
+	delete(apply, "workspace")
+	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: apply})
+	if err != nil || result.IsError || calls.Load() != 3 {
+		t.Fatalf("omitted workspace did not round trip: %v %v calls=%d", result, err, calls.Load())
+	}
+}
+
+func TestMCPPreviewOnlyExposesNoApplyOrLocalEditTools(t *testing.T) {
+	fixed, err := resolveMCPWorkspace(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	session := connectMCPTestClient(t, newMirageMCPServerForMode(func(context.Context, []string, io.Writer, io.Writer) error {
+		calls.Add(1)
+		return errors.New("unexpected local runner")
+	}, func(context.Context, []string, io.Reader, io.Writer, io.Writer) error {
+		calls.Add(1)
+		return errors.New("unexpected proposal runner")
+	}, fixed, true))
+	tools, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tool := range tools.Tools {
+		names = append(names, tool.Name)
+	}
+	if !reflect.DeepEqual(names, []string{"mirage_capabilities", "mirage_preview_proposal"}) {
+		t.Fatalf("preview-only tools = %v", names)
+	}
+	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_capabilities", Arguments: map[string]any{}})
+	if err != nil || result.IsError {
+		t.Fatalf("capabilities = %v, %v", result, err)
+	}
+	data, err := json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var capabilities integrationCapabilities
+	if err := json.Unmarshal(data, &capabilities); err != nil {
+		t.Fatal(err)
+	}
+	if capabilities.MCPApplyAvailable || capabilities.Mode != "preview-only" || capabilities.Workspace != fixed {
+		t.Fatalf("unexpected capabilities: %+v", capabilities)
+	}
+	for _, name := range []string{"mirage_apply_proposal", "mirage_edit_file", "mirage_preview_edit"} {
+		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: map[string]any{"file": "note.txt", "content": "changed", "approved": true}})
+		if err == nil && (result == nil || !result.IsError) {
+			t.Fatalf("unregistered tool %s was callable", name)
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatal("a removed tool reached an execution runner")
+	}
+}
+
+func TestMCPPreviewOnlyRequiresWorkspace(t *testing.T) {
+	var output bytes.Buffer
+	if err := runMCP([]string{"--preview-only"}, &output, &output); err == nil {
+		t.Fatal("preview-only server started without explicit scope")
 	}
 }

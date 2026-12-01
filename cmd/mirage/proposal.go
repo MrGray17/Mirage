@@ -20,7 +20,10 @@ import (
 	"github.com/MrGray17/Mirage/internal/runtime/workspace"
 )
 
-const maxMCPProposalBytes = 256 << 10
+const (
+	maxMCPProposalBytes    = 256 << 10
+	maxProposalReviewBytes = 128 << 10
+)
 
 type proposalRequest struct {
 	Mode         string `json:"mode"`
@@ -151,14 +154,16 @@ func processProposal(ctx context.Context, root string, request proposalRequest) 
 	if err != nil {
 		return proposalResult{}, err
 	}
-	if len(preview.Diff) > 128<<10 {
+	preview.Workspace = binding.RealWorkspace()
+	// Bind the approval to the resolved project path as well as the
+	// baseline and exact bytes. Independent copies of the same project
+	// must not share an approval identity.
+	identity := sha256.Sum256([]byte("mirage.external-proposal/v2\x00" + preview.Workspace + "\x00" + binding.RealBaseline().Identity() + "\x00" + resource + "\x00" + preview.BeforeSHA256 + "\x00" + preview.AfterSHA256))
+	preview.PlanHash = fmt.Sprintf("sha256:%x", identity)
+	preview.Diff = fmt.Sprintf("Workspace: %q\n", preview.Workspace) + strings.Replace(preview.Diff, plan.Hash(), preview.PlanHash, 1)
+	if len(preview.Diff) > maxProposalReviewBytes {
 		return proposalResult{}, errors.New("proposal diff exceeds 128 KiB review limit")
 	}
-	preview.Workspace = binding.RealWorkspace()
-	// This identity is stable across independent disposable snapshots.
-	identity := sha256.Sum256([]byte(binding.RealBaseline().Identity() + "\x00" + resource + "\x00" + preview.BeforeSHA256 + "\x00" + preview.AfterSHA256))
-	preview.PlanHash = fmt.Sprintf("sha256:%x", identity)
-	preview.Diff = strings.Replace(preview.Diff, plan.Hash(), preview.PlanHash, 1)
 	result := proposalResult{Schema: "mirage.external-proposal/v1", Outcome: "PREVIEW", Preview: preview, Source: "caller-supplied-content"}
 	if request.Mode == "preview" {
 		return result, nil

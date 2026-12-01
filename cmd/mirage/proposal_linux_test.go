@@ -118,3 +118,83 @@ func TestExternalProposalRejectsUnsafeTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalProposalApprovalCannotCrossWorkspaces(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, root := range []string{first, second} {
+		if err := os.WriteFile(filepath.Join(root, "note.txt"), []byte("before\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request := proposalRequest{Mode: "preview", File: "note.txt", Content: "after\n"}
+	a, err := processProposal(context.Background(), first, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := processProposal(context.Background(), second, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Preview.PlanHash == b.Preview.PlanHash {
+		t.Fatal("identical files in separate workspaces shared approval identity")
+	}
+	if !strings.Contains(a.Preview.Diff, a.Preview.Workspace) {
+		t.Fatal("workspace absent from displayed diff")
+	}
+	request.Mode = "apply"
+	request.Approved = true
+	request.BeforeSHA256 = a.Preview.BeforeSHA256
+	request.AfterSHA256 = a.Preview.AfterSHA256
+	request.PlanHash = a.Preview.PlanHash
+	if _, err := processProposal(context.Background(), second, request); err == nil {
+		t.Fatal("approval for first workspace was accepted in second")
+	}
+	for _, root := range []string{first, second} {
+		data, err := os.ReadFile(filepath.Join(root, "note.txt"))
+		if err != nil || string(data) != "before\n" {
+			t.Fatalf("unexpected mutation in %s: %q %v", root, data, err)
+		}
+	}
+	if _, err := processProposal(context.Background(), first, request); err != nil {
+		t.Fatalf("original approval failed in original workspace: %v", err)
+	}
+}
+
+func TestOperatorReviewRealProposalRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	target := filepath.Join(root, "note.txt")
+	if err := os.WriteFile(target, []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	request := `{"file":"note.txt","content":"after\n"}`
+	if err := reviewProposal(context.Background(), runMCPProposalContext, root, strings.NewReader(request), strings.NewReader("no\n"), io.Discard, io.Discard); err == nil {
+		t.Fatal("declined review succeeded")
+	}
+	data, err := os.ReadFile(target)
+	if err != nil || string(data) != "before\n" {
+		t.Fatalf("declined proposal changed target: %q %v", data, err)
+	}
+	if err := reviewProposal(context.Background(), runMCPProposalContext, root, strings.NewReader(request), strings.NewReader("apply\n"), io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(target)
+	if err != nil || string(data) != "after\n" {
+		t.Fatalf("approved proposal did not commit: %q %v", data, err)
+	}
+}
+
+func TestIntegrationCheckRealPreview(t *testing.T) {
+	parent := t.TempDir()
+	t.Setenv("TMPDIR", t.TempDir())
+	if err := checkIntegrationPreview(context.Background(), runMCPProposalContext, parent); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("scratch cleanup: %v %v", entries, err)
+	}
+}
