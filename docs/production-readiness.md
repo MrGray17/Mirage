@@ -71,6 +71,27 @@ external readers. For atomic publication, investigate an immutable Git tree and
 single compare-and-swap ref update (a different publication target, not an
 in-place working tree edit). Document both guarantees separately.
 
+## P3 signed authorization (experimental)
+
+`mirage authorize-batch` recomputes the exact plan, presents it in a trusted
+terminal, and issues a domain-separated Ed25519 authorization valid for five
+minutes. `mirage apply-authorized-batch` independently recomputes the plan,
+verifies the pinned public key and expiry, and durably consumes the nonce
+before invoking the committer. Replays fail even if the workspace returns to
+its earlier baseline. A spent authorization is never automatically retried.
+The signature binds the workspace inode, baseline and exact execution bytes.
+
+This is an authorization primitive, not a privileged service or mandatory
+system-wide policy. The executor must run under a separate protected OS
+identity, control the trusted key, replay ledger and command arguments, and
+keep the agent away from its environment and all direct write paths. The
+ledger must be a persistent, pre-provisioned 0700 directory outside the
+workspace, with protected ancestors. Do not let an agent select the key or
+ledger. Do not expose the signer or unrestricted CLI to the agent. Existing
+interactive/cooperative commands remain available for trusted users; they
+must not be accessible to an untrusted agent in an enforced deployment.
+Actual separate-identity deployment and adapter acceptance remain P3/P4 work.
+
 ## P3-P5 boundaries
 
 A prompt, skill, MCP annotation, same-account terminal or caller-supplied

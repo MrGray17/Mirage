@@ -59,39 +59,51 @@ func runReviewBatch(args []string, stdout, stderr io.Writer) error {
 }
 
 func reviewBatch(ctx context.Context, workspace string, input, confirmation io.Reader, stdout, stderr io.Writer, commit func(context.Context, hostileruntime.BatchPlan) error) error {
-	if workspace == "" {
-		return errors.New("operator must choose a workspace")
-	}
-	request, err := readBatchRequest(input)
+	plan, err := reviewedBatchPlan(ctx, workspace, input, confirmation, stderr, "Type apply and press Enter to commit these exact effects: ", "apply")
 	if err != nil {
-		return err
-	}
-	var plan hostileruntime.BatchPlan
-	preview, err := buildBatchPreview(ctx, workspace, request, &plan)
-	if err != nil {
-		return err
-	}
-	var review strings.Builder
-	fmt.Fprintf(&review, "Experimental batch review\nProject: %q\nPlan: %s\n%d file effects. Changes can become visible individually; interruption requires recovery.\n", preview.Workspace, preview.PlanHash, len(preview.Effects))
-	for _, effect := range preview.Effects {
-		review.WriteString(effect.Diff)
-	}
-	review.WriteString("Type apply and press Enter to commit these exact effects: ")
-	if err := writeBatchReview(stderr, review.String()); err != nil {
-		return err
-	}
-	if err := confirmBatch(confirmation, "apply"); err != nil {
 		return err
 	}
 	if err := commit(ctx, plan); err != nil {
 		return err
 	}
+	return writeBatchCommitResult(stdout, plan)
+}
+
+func writeBatchCommitResult(stdout io.Writer, plan hostileruntime.BatchPlan) error {
 	return json.NewEncoder(stdout).Encode(struct {
 		Schema   string `json:"schema"`
 		Outcome  string `json:"outcome"`
 		PlanHash string `json:"plan_hash"`
 		Files    int    `json:"files"`
 	}{"mirage.batch-result/v1", "COMMITTED", plan.PlanHash, len(plan.Effects)})
+}
+
+func reviewedBatchPlan(ctx context.Context, workspace string, input, confirmation io.Reader, stderr io.Writer, prompt, answer string) (hostileruntime.BatchPlan, error) {
+	if workspace == "" {
+		return hostileruntime.BatchPlan{}, errors.New("operator must choose a workspace")
+	}
+	request, err := readBatchRequest(input)
+	if err != nil {
+		return hostileruntime.BatchPlan{}, err
+	}
+	var plan hostileruntime.BatchPlan
+	preview, err := buildBatchPreview(ctx, workspace, request, &plan)
+	if err != nil {
+		return hostileruntime.BatchPlan{}, err
+	}
+	var review strings.Builder
+	fmt.Fprintf(&review, "Experimental batch review\nProject: %q\nPlan: %s\n%d file effects. Changes can become visible individually; interruption requires recovery.\n", preview.Workspace, preview.PlanHash, len(preview.Effects))
+	for _, effect := range preview.Effects {
+		review.WriteString(effect.Diff)
+	}
+	review.WriteString(prompt)
+	if err := writeBatchReview(stderr, review.String()); err != nil {
+		return hostileruntime.BatchPlan{}, err
+	}
+	if err := confirmBatch(confirmation, answer); err != nil {
+		return hostileruntime.BatchPlan{}, err
+	}
+	return plan, nil
 }
 
 func writeBatchReview(writer io.Writer, text string) error {

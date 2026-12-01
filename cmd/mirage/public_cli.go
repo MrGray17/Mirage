@@ -52,6 +52,8 @@ Usage:
   mirage review-batch --workspace DIR --request FILE
   mirage inspect-batch --workspace DIR
   mirage resolve-batch --workspace DIR --state before|after
+  mirage authorize-batch --workspace DIR --request FILE --key PRIVATE.pem --out APPROVAL.json
+  mirage apply-authorized-batch --workspace DIR --request FILE --trusted-key PUBLIC.pem --approval APPROVAL.json --ledger DIR
   mirage setup
   mirage doctor [--json]
   mirage recover

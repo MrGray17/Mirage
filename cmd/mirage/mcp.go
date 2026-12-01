@@ -120,9 +120,9 @@ func newScopedMirageMCPServer(runner mcpContextCommandRunner, proposalRunner mcp
 }
 
 func newMirageMCPServerForMode(runner mcpContextCommandRunner, proposalRunner mcpProposalRunner, fixedWorkspace string, previewOnly bool) *mcp.Server {
-	instructions := "Call mirage_capabilities to discover the transaction limits and configured workspace. Use mirage_preview_proposal and mirage_apply_proposal for model-neutral edits. Show the resolved workspace, any backend workspace and escaped diff; obtain explicit approval of the exact change and repeat the exact content and hashes. For a fixed workspace omit workspace or repeat the exact fixed_workspace selector. Never pass backend_workspace as an argument. The optional local Qwen tools are separate."
+	instructions := "Call mirage_capabilities to discover the transaction limits and configured workspace. Use mirage_preview_proposal and mirage_apply_proposal for model-neutral edits. Show the resolved workspace, any backend workspace and escaped diff; obtain explicit approval of the exact change and repeat the exact content and hashes. For a fixed workspace omit workspace or repeat the exact fixed_workspace selector. Never pass backend_workspace as an argument. For multiple files, use mirage_preview_batch and provide the request to a trusted operator; there is no batch apply MCP tool. The optional local Qwen tools are separate."
 	if previewOnly {
-		instructions = "This server supports only model-neutral preview. Omit workspace, show the exact diff and resolved project to the operator, and provide the proposed file and complete content as a JSON request for the operator to review in a separate terminal. Do not run the operator review command yourself or use other write tools to bypass this configuration."
+		instructions = "This server supports only model-neutral preview. Omit workspace, show the exact diff and resolved project to the operator, and provide the proposed file and complete content as a JSON request for the operator to review in a separate terminal. For a multi-file preview, provide the changes JSON to the operator for review-batch. Do not run operator commands yourself or use other write tools to bypass this configuration."
 	}
 	server := mcp.NewServer(
 		&mcp.Implementation{Name: "mirage", Version: buildinfo.Version},

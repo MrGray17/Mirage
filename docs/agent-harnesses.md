@@ -167,7 +167,12 @@ batch apply. On experimental Linux builds, a trusted operator can run
 review the exact effects and explicitly confirm. This is a recoverable sequence,
 not atomic visibility. Do not emulate a batch transaction with repeated single-file
 applies. Use `mirage inspect-batch --workspace DIR` for interrupted transactions.
-See [production readiness](production-readiness.md) for the durable recovery design.
+For an independently controlled signer/executor deployment, the experimental
+`authorize-batch` and `apply-authorized-batch` commands support expiring,
+one-time Ed25519 approvals. Neither command is an MCP tool. The executor must
+own the trusted public key, private replay ledger and invocation arguments;
+same-account shell access is not an enforcement boundary. See
+[production readiness](production-readiness.md) for the deployment constraints.
 
 ## Tools
 
