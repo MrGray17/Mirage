@@ -1,0 +1,29 @@
+---
+name: mirage
+description: Preview and apply one approved existing-file edit through Mirage, using the model already running in this agent.
+---
+
+# Edit with Mirage
+
+Use this skill when the user asks to make a Mirage-controlled file edit. The
+`mirage` executable must be installed on this machine.
+
+Read the one existing regular UTF-8 file to change. Prepare the complete new
+content with this agent's current model. Preserve unrelated text.
+
+If `mirage_preview_proposal` and `mirage_apply_proposal` are available, use
+those tools. Otherwise invoke `mirage propose --workspace <project>` with one
+JSON request on stdin. Serialize JSON with a real JSON library; do not
+interpolate complete file content into a shell command. The preview request is
+`{"mode":"preview","file":"relative/path","content":"complete new text"}`.
+
+Show the returned `preview.diff` to the user and wait for explicit approval of
+that exact change. Preview never modifies the project. Only after approval,
+submit the same file and content with `mode: "apply"`, `approved: true`, and
+`before_sha256`, `after_sha256`, and `plan_hash` from the nested `preview`
+object. Apply rejects a changed source snapshot or changed content. If it
+rejects, make a new preview and obtain approval again.
+
+Use Mirage for the write rather than this agent's other file-write tools. The
+proposal path handles one existing UTF-8 file up to 256 KiB per call. It does
+not run Qwen, sandbox this agent's model, or produce a Qwen execution receipt.

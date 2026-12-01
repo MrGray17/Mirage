@@ -6,6 +6,43 @@ state, independently determines what changed, checks the result against a
 deterministic contract, and lets only the exact verified mutation cross into
 reality.
 
+## Install in one command
+
+Run the command for your operating system. It downloads checksum-verified
+Mirage binaries and installs the native plugin for any detected Codex, Claude
+Code, or OpenCode 2 CLI. Restart your coding agent afterward.
+
+**Linux or WSL Bash:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.1/scripts/install-plugin.sh | bash
+```
+
+**Windows PowerShell (WSL2 with Ubuntu required):**
+
+```powershell
+irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.1/scripts/install-plugin.ps1 | iex
+```
+
+Then ask your coding agent: **“Use Mirage to edit this file.”** It uses the
+model already selected in that agent. The installers also accept a specific
+harness (`--only claude` on Bash or `-Only claude` in PowerShell) when you run
+the downloaded script directly.
+Other MCP clients can run `mirage mcp`. Mirage's security backend currently
+supports Linux and Windows with WSL2; macOS needs a supported Linux host.
+
+For a shell-capable agent without a native Mirage plugin, install the portable
+skill after the Mirage installer:
+
+```bash
+npx skills add MrGray17/Mirage --skill mirage -g
+```
+
+The optional local Qwen workflow also needs rootless Docker and Ollama. After
+installing those, run `ollama pull qwen2.5-coder:1.5b`, `mirage setup`, and
+`mirage doctor`. Both `READY` and `EDIT READY` must appear before `mirage edit`.
+See [local Qwen setup](docs/qwen-local-agent.md).
+
 > We do not need the AI to agree with our security policy.
 
 The core invariant is:
@@ -68,7 +105,7 @@ MIRAGE does not depend on model obedience. Malformed model output fails closed,
 and an unauthorized final mutation is rejected even when the model completed
 its requested edit inside the disposable workspace.
 
-## Install or upgrade MIRAGE v1
+## Build from source (optional)
 
 Source installers require a clean Git checkout and compile an exported snapshot of the exact named commit, rather than the mutable working tree. Local ignored or uncommitted files are not build inputs.
 
@@ -76,12 +113,12 @@ MIRAGE installs from a Git checkout and embeds the checkout's complete commit
 identity in the binary. Install only from the commit you intend to run, and
 verify the reported identity afterward.
 
-**Release status:** `v1.4.0` adds coding-agent plugins for the model-neutral
-proposal tools. The local Qwen agent remains available separately. `v*`
+**Release status:** `v1.4.1` adds one-command plugin onboarding. The local
+Qwen agent remains available separately. `v*`
 releases are produced by a tag-driven workflow with standalone
 Linux/Windows binaries, checksums, CycloneDX SBOMs, and GitHub artifact
-attestations. The commands below install the `v1.4.0` release tag and embed its
-exact source commit. A source install from `main` uses the `1.4.0-dev` version.
+attestations. The commands below install the `v1.4.1` release tag and embed its
+exact source commit. A source install from `main` uses the `1.4.1-dev` version.
 See [release verification](docs/release.md).
 
 ### Windows 11 with WSL2
@@ -101,9 +138,9 @@ frontend and matching WSL backend.
 The shortest supported Windows installation is:
 
 ```powershell
-git clone --branch v1.4.0 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.4.1 https://github.com/MrGray17/Mirage.git
 cd Mirage
-.\scripts\install.ps1 -Version 1.4.0
+.\scripts\install.ps1 -Version 1.4.1
 ```
 
 For model-neutral plugin proposals, the installer is enough. `mirage setup`
@@ -128,7 +165,7 @@ mirage version
 mirage doctor
 ```
 
-`mirage version` must report `mirage 1.4.0`, a full 40-character lowercase Git
+`mirage version` must report `mirage 1.4.1`, a full 40-character lowercase Git
 commit, bridge protocol 1, and `platform=windows`. `mirage doctor` checks that
 the WSL backend has the same version, commit, and bridge protocol. It must report
 both `READY` and `EDIT READY` before the first local edit.
@@ -144,10 +181,10 @@ demo and local Qwen edit path also need the rootless-Docker security properties
 listed above. Run:
 
 ```bash
-git clone --branch v1.4.0 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.4.1 https://github.com/MrGray17/Mirage.git
 cd Mirage
 git status --short
-MIRAGE_VERSION=1.4.0 ./scripts/install.sh
+MIRAGE_VERSION=1.4.1 ./scripts/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mirage version
 ```
@@ -156,7 +193,7 @@ For model-neutral plugin proposals, the Linux installer is enough;
 `mirage setup` and `mirage doctor` check the separate Docker and Qwen runtime.
 
 The status command should print nothing. `mirage version` must report version
-`1.4.0`, the checkout's complete commit identity, and `platform=linux`.
+`1.4.1`, the checkout's complete commit identity, and `platform=linux`.
 
 ## Quick deterministic demo
 
@@ -236,14 +273,15 @@ with `MIRAGE_QWEN_IMAGE` or `--image`, but overrides must use an immutable
 
 ## Use Mirage as a coding-agent plugin
 
-Install the Mirage executable first using the Windows or Linux instructions
-above. Then install the plugin for your coding agent:
+The [one-command installer](#install-in-one-command) installs Mirage and
+configures detected agents. If you prefer native plugin commands after
+installing the executable, use:
 
 | App | Install command |
 | --- | --- |
-| Codex | `codex plugin marketplace add MrGray17/Mirage --ref v1.4.0` then `codex plugin add mirage@mirage-marketplace` |
+| Codex | `codex plugin marketplace add MrGray17/Mirage --ref v1.4.1` then `codex plugin add mirage@mirage-marketplace` |
 | Claude Code | `claude plugin marketplace add MrGray17/Mirage` then `claude plugin install mirage@mirage-marketplace` |
-| OpenCode 2 | `opencode plugin add 'github:MrGray17/Mirage#v1.4.0::path:integrations/opencode-plugin'` |
+| OpenCode 2 | `opencode plugin add 'github:MrGray17/Mirage#v1.4.1::path:integrations/opencode-plugin'` |
 
 Restart the coding agent after installation. Ask it to use Mirage to edit one
 existing text file. In Claude Code, `/mirage:edit` invokes the bundled skill.

@@ -33,6 +33,7 @@ jobs:
           bash -n scripts/test-live.sh
           bash -n scripts/test-qwen-local.sh
           bash -n scripts/install.sh
+          bash -n scripts/install-plugin.sh
 
       - name: Validate Qwen edit benchmark cases
         run: python3 scripts/benchmark-qwen.py --validate-only
@@ -68,7 +69,7 @@ jobs:
           installed="$install_home/.local/bin/mirage"
           expected_commit="$(git rev-parse HEAD)"
           metadata="$("$installed" version --json)"
-          grep -Fq '"version":"1.4.0-dev"' <<< "$metadata"
+          grep -Fq '"version":"1.4.1-dev"' <<< "$metadata"
           grep -Fq "\"commit\":\"$expected_commit\"" <<< "$metadata"
           grep -Fq '"bridge_protocol":1' <<< "$metadata"
           grep -Fq '"platform":"linux"' <<< "$metadata"
@@ -121,6 +122,18 @@ jobs:
           stage_left="$(find "$install_home/.local/bin" -maxdepth 1 -name '.mirage-stage.*' -print -quit)"
           test -z "$stage_left"
 
+      - name: Smoke test one-command Linux installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          install_home="$(mktemp -d)"
+          trap 'rm -rf -- "$install_home"' EXIT
+          HOME="$install_home" MIRAGE_VERSION=1.4.0 bash scripts/install-plugin.sh --only none
+          metadata="$("$install_home/.local/bin/mirage" version --json)"
+          grep -Fq '"version":"1.4.0"' <<< "$metadata"
+          grep -Eq '"commit":"[0-9a-f]{40}"' <<< "$metadata"
+          test "$(stat -c '%a' "$install_home/.local/bin/mirage")" = 755
+
       - name: Verify formatting
         shell: bash
         run: |
@@ -167,6 +180,14 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile(
             (Join-Path $PWD 'scripts/install.ps1'),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            throw ($errors | Format-List * | Out-String)
+          }
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'scripts/install-plugin.ps1'),
             [ref]$tokens,
             [ref]$errors
           ) | Out-Null
