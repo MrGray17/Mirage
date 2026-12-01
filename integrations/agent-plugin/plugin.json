@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "mirage",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Preview and apply an approved single-file edit with the model already running in your coding agent.",
   "skills": "./skills/",
   "mcpServers": "./mcp.json",
