@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"sort"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MrGray17/Mirage/internal/limits"
+	hostileruntime "github.com/MrGray17/Mirage/internal/runtime"
 	"github.com/MrGray17/Mirage/internal/runtime/tree"
 	"github.com/MrGray17/Mirage/internal/runtime/workspace"
 )
@@ -67,28 +69,36 @@ func runBatchPreview(ctx context.Context, args []string, stdin io.Reader, stdout
 	if flags.NArg() != 0 {
 		return errors.New("preview-batch accepts options only")
 	}
-	data, err := io.ReadAll(io.LimitReader(stdin, mcpCommandOutputLimit+1))
+	request, err := readBatchRequest(stdin)
 	if err != nil {
 		return err
-	}
-	if len(data) > mcpCommandOutputLimit || !utf8.Valid(data) {
-		return errors.New("batch request exceeds 1 MiB or is not UTF-8")
-	}
-	var request batchRequest
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		return err
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return errors.New("trailing batch input")
 	}
 	result, err := previewBatch(ctx, *root, request)
 	if err != nil {
 		return err
 	}
 	return json.NewEncoder(stdout).Encode(result)
+}
+
+func readBatchRequest(stdin io.Reader) (batchRequest, error) {
+	data, err := io.ReadAll(io.LimitReader(stdin, mcpCommandOutputLimit+1))
+	if err != nil {
+		return batchRequest{}, err
+	}
+	if len(data) > mcpCommandOutputLimit || !utf8.Valid(data) {
+		return batchRequest{}, errors.New("batch request exceeds 1 MiB or is not UTF-8")
+	}
+	var request batchRequest
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		return batchRequest{}, err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return batchRequest{}, errors.New("trailing batch input")
+	}
+	return request, nil
 }
 
 func batchTextDigest(content string) string {
@@ -120,6 +130,10 @@ func validBatchText(content string) bool {
 // previewBatch derives exact effects from the trusted baseline. It has no
 // commit capability; neither the real tree nor a disposable tree is modified.
 func previewBatch(ctx context.Context, root string, request batchRequest) (batchPreview, error) {
+	return buildBatchPreview(ctx, root, request, nil)
+}
+
+func buildBatchPreview(ctx context.Context, root string, request batchRequest, execution *hostileruntime.BatchPlan) (batchPreview, error) {
 	if len(request.Changes) == 0 || len(request.Changes) > maxBatchFiles {
 		return batchPreview{}, errors.New("batch must contain 1 to 16 file changes")
 	}
@@ -160,10 +174,19 @@ func previewBatch(ctx context.Context, root string, request batchRequest) (batch
 	if err := ctx.Err(); err != nil {
 		return batchPreview{}, err
 	}
+	initial, err := os.Stat(root)
+	if err != nil {
+		return batchPreview{}, err
+	}
 	real, baseline, err := workspace.SnapshotForProposal(root)
 	if err != nil {
 		return batchPreview{}, err
 	}
+	identity, err := hostileruntime.BatchWorkspaceIdentity(real, initial)
+	if err != nil {
+		return batchPreview{}, err
+	}
+	plan := hostileruntime.BatchPlan{Workspace: real, WorkspaceIdentity: identity, Baseline: baseline.Identity()}
 	entries := make(map[string]tree.Entry)
 	foldedEntries := make(map[string]bool)
 	for _, entry := range baseline.Entries() {
@@ -227,14 +250,27 @@ func previewBatch(ctx context.Context, root string, request batchRequest) (batch
 		if reviewBytes > maxProposalReviewBytes {
 			return batchPreview{}, errors.New("batch review exceeds 128 KiB; split the proposal")
 		}
+		exact := hostileruntime.BatchEffect{Operation: change.Operation, File: change.File, Mode: effect.BeforeMode}
+		if change.Operation != tree.OperationCreate {
+			exact.Before = &before
+		} else {
+			exact.Mode = effect.AfterMode
+		}
+		if change.Operation != tree.OperationDelete {
+			exact.After = &after
+		}
+		plan.Effects = append(plan.Effects, exact)
 		result.Effects = append(result.Effects, effect)
 	}
 	// The hash binds exact operations, real path, source snapshot and bytes.
 	// It is a preview identity, never an apply credential.
-	encoded, err := json.Marshal(result)
+	plan.PlanHash, err = hostileruntime.BatchPlanIdentity(plan)
 	if err != nil {
 		return batchPreview{}, err
 	}
-	result.PlanHash = batchTextDigest("mirage.batch-preview/v1\x00" + string(encoded))
+	result.PlanHash = plan.PlanHash
+	if execution != nil {
+		*execution = plan
+	}
 	return result, nil
 }

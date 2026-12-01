@@ -35,10 +35,11 @@ type BatchEffect struct {
 }
 
 type BatchPlan struct {
-	Workspace string        `json:"workspace"`
-	Baseline  string        `json:"baseline"`
-	PlanHash  string        `json:"plan_hash"`
-	Effects   []BatchEffect `json:"effects"`
+	Workspace         string        `json:"workspace"`
+	WorkspaceIdentity string        `json:"workspace_identity"`
+	Baseline          string        `json:"baseline"`
+	PlanHash          string        `json:"plan_hash"`
+	Effects           []BatchEffect `json:"effects"`
 }
 
 type BatchObservation struct {
@@ -88,7 +89,7 @@ func BatchPlanIdentity(plan BatchPlan) (string, error) {
 }
 
 func validateBatchPlan(plan BatchPlan) error {
-	if plan.Workspace == "" || !validBatchDigest(plan.Baseline) || !validBatchDigest(plan.PlanHash) ||
+	if plan.Workspace == "" || plan.WorkspaceIdentity == "" || !validBatchDigest(plan.Baseline) || !validBatchDigest(plan.PlanHash) ||
 		len(plan.Effects) == 0 || len(plan.Effects) > batchMaxFiles {
 		return errors.New("invalid batch plan identity or effect count")
 	}
@@ -248,8 +249,8 @@ func commitBatch(ctx context.Context, plan BatchPlan, checkpoint func(int) error
 		return errors.New("workspace no longer matches lock")
 	}
 	identity, err := batchWorkspaceIdentity(opened)
-	if err != nil {
-		return err
+	if err != nil || identity != plan.WorkspaceIdentity {
+		return errors.New("batch workspace identity differs from reviewed workspace")
 	}
 	entries := make(map[string]tree.Entry)
 	folded := make(map[string]bool)
@@ -324,6 +325,15 @@ func commitBatch(ctx context.Context, plan BatchPlan, checkpoint func(int) error
 		return fail(err)
 	}
 	return nil
+}
+
+// BatchWorkspaceIdentity binds a snapshot to the originally observed root.
+func BatchWorkspaceIdentity(name string, initial os.FileInfo) (string, error) {
+	current, err := os.Lstat(name)
+	if err != nil || initial == nil || !current.IsDir() || !os.SameFile(initial, current) {
+		return "", errors.New("workspace identity changed during preview")
+	}
+	return batchWorkspaceIdentity(current)
 }
 
 func requireBatchWorkspace(root *os.Root, name, identity string) error {

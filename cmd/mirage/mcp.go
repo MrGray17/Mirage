@@ -150,7 +150,7 @@ func newMirageMCPServerForMode(runner mcpContextCommandRunner, proposalRunner mc
 		result, err := proposalCall(ctx, input, "preview")
 		return nil, result, err
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "mirage_preview_batch", Title: "Preview a multi-file plan", Description: "Read-only plan for create, modify and delete effects. This release cannot apply batch plans.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closed}}, func(ctx context.Context, _ *mcp.CallToolRequest, input mcpBatchInput) (*mcp.CallToolResult, batchPreview, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "mirage_preview_batch", Title: "Preview a multi-file plan", Description: "Read-only plan for create, modify and delete effects. Batch execution is operator-only via the separate Linux review-batch command, never through MCP.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closed}}, func(ctx context.Context, _ *mcp.CallToolRequest, input mcpBatchInput) (*mcp.CallToolResult, batchPreview, error) {
 		selected, err := selectMCPWorkspace(fixedWorkspace, input.Workspace)
 		if err != nil {
 			return nil, batchPreview{}, err

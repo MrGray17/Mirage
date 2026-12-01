@@ -68,6 +68,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runProposal(args[1:], os.Stdin, stdout)
 	case "preview-batch":
 		return runBatchPreview(context.Background(), args[1:], os.Stdin, stdout)
+	case "review-batch":
+		return runReviewBatch(args[1:], stdout, stderr)
+	case "inspect-batch":
+		return runInspectBatch(args[1:], stdout, stderr)
 	case "review-proposal":
 		return runReviewProposal(args[1:], stdout, stderr)
 	case "integration-config":

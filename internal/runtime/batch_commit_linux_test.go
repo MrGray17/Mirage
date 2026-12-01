@@ -31,9 +31,18 @@ func batchTestPlan(t *testing.T) BatchPlan {
 	if err != nil {
 		t.Fatal(err)
 	}
+	info, err := os.Stat(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := BatchWorkspaceIdentity(real, info)
+	if err != nil {
+		t.Fatal(err)
+	}
 	plan := BatchPlan{
-		Workspace: real,
-		Baseline:  snapshot.Identity(),
+		Workspace:         real,
+		WorkspaceIdentity: identity,
+		Baseline:          snapshot.Identity(),
 		Effects: []BatchEffect{
 			{Operation: tree.OperationModify, File: "a.txt", Before: batchTestText("before"), After: batchTestText("after"), Mode: 0o644},
 			{Operation: tree.OperationDelete, File: "b.txt", Before: batchTestText("before"), Mode: 0o644},

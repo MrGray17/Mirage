@@ -49,6 +49,8 @@ Usage:
   mirage review-proposal --workspace DIR --request FILE
   mirage propose [--workspace DIR] < request.json
   mirage preview-batch [--workspace DIR] < request.json
+  mirage review-batch --workspace DIR --request FILE
+  mirage inspect-batch --workspace DIR
   mirage setup
   mirage doctor [--json]
   mirage recover
