@@ -1,6 +1,7 @@
 {
   "mcpServers": {
     "mirage": {
+      "type": "stdio",
       "command": "mirage",
       "args": ["mcp"]
     }

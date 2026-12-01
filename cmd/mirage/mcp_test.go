@@ -84,6 +84,13 @@ func TestHarnessIntegrationManifestsAreValidAndLaunchMirageMCP(t *testing.T) {
 			t.Fatalf("%s does not launch 'mirage mcp'", relative)
 		}
 	}
+	cursor, err := os.ReadFile(filepath.Join(root, "cursor.mcp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(cursor, []byte(`"type": "stdio"`)) {
+		t.Fatal("Cursor configuration must declare the stdio transport")
+	}
 	codex, err := os.ReadFile(filepath.Join(root, "codex.config.toml"))
 	if err != nil {
 		t.Fatal(err)
@@ -379,16 +386,29 @@ func TestMCPCapabilitiesAndWorkspaceScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := t.TempDir()
+	// Simulate a WSL backend returning a different path representation.
+	backend := "/mnt/c/mirage-project"
 	var calls, localCalls atomic.Int32
-	proposalRunner := func(_ context.Context, args []string, _ io.Reader, stdout, _ io.Writer) error {
+	proposalRunner := func(_ context.Context, args []string, stdin io.Reader, stdout, _ io.Writer) error {
 		calls.Add(1)
 		if !reflect.DeepEqual(args, []string{"propose", "--workspace", fixed}) {
 			t.Fatalf("proposal args = %v", args)
 		}
+		var request proposalRequest
+		if err := json.NewDecoder(stdin).Decode(&request); err != nil {
+			return err
+		}
 		digest := "sha256:" + strings.Repeat("a", 64)
+		outcome := "PREVIEW"
+		if request.Mode == "apply" {
+			if !request.Approved || request.BeforeSHA256 != digest || request.AfterSHA256 != digest || request.PlanHash != digest {
+				return errors.New("apply lost approval or hashes")
+			}
+			outcome = "COMMITTED"
+		}
 		return json.NewEncoder(stdout).Encode(proposalResult{
-			Schema: "mirage.external-proposal/v1", Outcome: "PREVIEW", Source: "caller-supplied-content",
-			Preview: editPreviewSummary{Schema: "mirage.edit-preview/v1", Workspace: fixed, File: "note.txt", BeforeSHA256: digest, AfterSHA256: digest, PlanHash: digest, Diff: "review"},
+			Schema: "mirage.external-proposal/v1", Outcome: outcome, Source: "caller-supplied-content",
+			Preview: editPreviewSummary{Schema: "mirage.edit-preview/v1", Workspace: backend, File: "note.txt", BeforeSHA256: digest, AfterSHA256: digest, PlanHash: digest, Diff: "review"},
 		})
 	}
 	session := connectMCPTestClient(t, newScopedMirageMCPServer(func(context.Context, []string, io.Writer, io.Writer) error {
@@ -441,5 +461,35 @@ func TestMCPCapabilitiesAndWorkspaceScope(t *testing.T) {
 	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_preview_proposal", Arguments: map[string]any{"file": "note.txt", "content": "new"}})
 	if err != nil || result.IsError || calls.Load() != 1 {
 		t.Fatalf("configured workspace was not used: %v %v calls=%d", result, err, calls.Load())
+	}
+	data, err = json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var preview proposalResult
+	if err := json.Unmarshal(data, &preview); err != nil {
+		t.Fatal(err)
+	}
+	if preview.Preview.Workspace != fixed || preview.Preview.BackendWorkspace != backend || preview.Preview.Diff != "review" {
+		t.Fatalf("preview lost workspace selector or backend evidence: %+v", preview)
+	}
+	apply := map[string]any{
+		"file": "note.txt", "content": "new", "approved": true,
+		"before_sha256": preview.Preview.BeforeSHA256, "after_sha256": preview.Preview.AfterSHA256, "plan_hash": preview.Preview.PlanHash,
+	}
+	apply["workspace"] = backend
+	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: apply})
+	if err != nil || !result.IsError || calls.Load() != 1 {
+		t.Fatalf("backend path was accepted as selector: %v %v calls=%d", result, err, calls.Load())
+	}
+	apply["workspace"] = preview.Preview.Workspace
+	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: apply})
+	if err != nil || result.IsError || calls.Load() != 2 {
+		t.Fatalf("preview workspace did not round trip: %v %v calls=%d", result, err, calls.Load())
+	}
+	delete(apply, "workspace")
+	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: apply})
+	if err != nil || result.IsError || calls.Load() != 3 {
+		t.Fatalf("omitted workspace did not round trip: %v %v calls=%d", result, err, calls.Load())
 	}
 }

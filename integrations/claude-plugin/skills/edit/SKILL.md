@@ -7,14 +7,16 @@ description: Preview and apply an approved single-file change through Mirage wit
 
 If `mirage_capabilities` is available, use it to discover the configured
 workspace and proposal limits. For a fixed workspace, omit `workspace` in
-both MCP calls and confirm that the returned workspace is the intended project.
+both MCP calls. Confirm that the returned workspace is the intended project.
+If `backend_workspace` is present, show it for review; it is not a tool argument.
 
 Read the one existing regular text file the user wants changed. Prepare its
 complete updated UTF-8 content. Call `mirage_preview_proposal` with the
-relative `file`, complete `content`, and project `workspace`.
+relative `file`, complete `content`, and project `workspace` only if unscoped.
 
-Show the resolved workspace and escaped diff and wait for explicit approval of that exact change.
-Then call `mirage_apply_proposal` with the same file, content, and workspace;
+Show the workspace, any backend workspace and escaped diff, then wait for
+explicit approval of that exact change. Call `mirage_apply_proposal` with the
+same file, content and workspace selector (omit it for fixed scope);
 the preview's `before_sha256`, `after_sha256`, and `plan_hash`; and
 `approved: true`. If the workspace or content changed, make a new preview.
 

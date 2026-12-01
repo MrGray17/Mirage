@@ -21,13 +21,14 @@ type editReview struct {
 }
 
 type editPreviewSummary struct {
-	Schema       string `json:"schema"`
-	Workspace    string `json:"workspace"`
-	File         string `json:"file"`
-	BeforeSHA256 string `json:"before_sha256"`
-	AfterSHA256  string `json:"after_sha256"`
-	PlanHash     string `json:"plan_hash"`
-	Diff         string `json:"diff"`
+	Schema           string `json:"schema"`
+	Workspace        string `json:"workspace"`
+	BackendWorkspace string `json:"backend_workspace,omitempty"`
+	File             string `json:"file"`
+	BeforeSHA256     string `json:"before_sha256"`
+	AfterSHA256      string `json:"after_sha256"`
+	PlanHash         string `json:"plan_hash"`
+	Diff             string `json:"diff"`
 }
 
 func (preview editPreviewSummary) validate() error {

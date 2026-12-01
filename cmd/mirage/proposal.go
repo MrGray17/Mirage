@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	maxMCPProposalBytes = 256 << 10
+	maxMCPProposalBytes    = 256 << 10
 	maxProposalReviewBytes = 128 << 10
 )
 

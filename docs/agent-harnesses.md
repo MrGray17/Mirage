@@ -81,13 +81,21 @@ After installing the Mirage executable, merge the `mirage` entry from
 Cursor project `.cursor/mcp.json` or global `~/.cursor/mcp.json` configuration.
 Preserve other server entries. See the [Cursor MCP documentation](https://cursor.com/docs/mcp).
 Restart the client and use its tool discovery to confirm Mirage is connected.
-This is a manual MCP integration, not a published Cursor marketplace plugin.
+This is an experimental manual MCP configuration, not a published Cursor
+marketplace plugin. The configuration is checked against the documented stdio
+fields, but a real Cursor client round trip has not yet been verified.
 
 To restrict the editing tools to a particular project, an operator can configure
 `mirage mcp --workspace /absolute/path/to/project` (use a native Windows path
 for the Windows frontend). Omit the `workspace` tool argument when using this
-mode. A different explicit workspace argument is rejected. This restricts
-workspace selection through Mirage's edit API; it is not an OS sandbox, does
+mode, or repeat the exact `fixed_workspace` from capabilities. A different
+explicit workspace argument is rejected. In scoped MCP previews, `workspace`
+is the reusable frontend selector; if the resolved backend path differs,
+`backend_workspace` preserves that path for review (for example, Windows
+`C:\project` versus WSL `/mnt/c/project`). Never pass `backend_workspace`
+as the workspace argument. The diff and hashes continue to describe the
+actual backend change. This restricts workspace selection through Mirage's
+edit API; it is not an OS sandbox, does
 not constrain the agent's other tools, and does not pin a directory inode across
 requests. Configure the server in a trusted client configuration, not one that
 the agent can silently change.
@@ -117,7 +125,8 @@ It does not modify the project. Show the resolved workspace and diff to the user
 
 ### `mirage_apply_proposal`
 
-After approval, pass the same `file`, `content`, and `workspace`, plus
+After approval, pass the same `file` and `content`, and the same `workspace`
+selector (omit it for fixed scope if omitted during preview), plus
 `before_sha256`, `after_sha256`, and `plan_hash` from the preview and
 `approved: true`. Mirage rejects changed content, a changed project snapshot,
 or a missing approval assertion. A successful response says `COMMITTED`.
@@ -139,7 +148,8 @@ Show the diff to the user before requesting approval.
 Edits exactly one existing regular file. Inputs are `file`, `task`, optional
 `workspace`, optional `output_dir`, `expected_before_sha256`,
 `expected_after_sha256`, and `approved`. Supply both digests from the approved
-preview, with the same file, task, and workspace. The caller must set
+preview, with the same file, task, and workspace selector (omit it for fixed
+scope if omitted during preview). The caller must set
 `approved: true` only after the user approved that preview. Qwen runs again;
 Mirage rejects a changed source or different proposed file before commit.
 
