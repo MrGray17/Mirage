@@ -1,10 +1,17 @@
 # MIRAGE
 
-MIRAGE is a transactional security runtime for untrusted AI coding agents.
-An agent works in an isolated disposable workspace; MIRAGE freezes the final
-state, independently determines what changed, checks the result against a
-deterministic contract, and lets only the exact verified mutation cross into
-reality.
+**Git gives developers version control. MIRAGE aims to give AI agents
+controlled transactional execution.**
+
+MIRAGE is a model-agnostic transactional security runtime for AI coding agents.
+Use the model and coding agent you already prefer. The cooperative plugin
+previews and commits exact proposed file bytes; the separate isolated runtime
+executes supported agents in a disposable workspace and reconciles their
+effects before commit.
+
+The plugin does not intercept an agent's independent write tools. Its
+guarantees cover edits actually routed through MIRAGE, not every action the
+agent can perform.
 
 ## Install in one command
 
@@ -29,7 +36,8 @@ Then ask your coding agent: **“Use Mirage to edit this file.”** It uses the
 model already selected in that agent. The installers also accept a specific
 harness (`--only claude` on Bash or `-Only claude` in PowerShell) when you run
 the downloaded script directly.
-Other MCP clients can run `mirage mcp`. Mirage's security backend currently
+Cursor and other MCP clients can run `mirage mcp`; see the
+[agent integration guide](docs/agent-harnesses.md). Mirage's security backend currently
 supports Linux and Windows with WSL2; macOS needs a supported Linux host.
 
 For a shell-capable agent without a native Mirage plugin, install the portable
@@ -75,7 +83,7 @@ trusted execution facts
 → Observatory / CLI
 ```
 
-The real workspace is never mounted into the agent container. The rootless
+In the isolated runtime, the real workspace is never mounted into the agent container. The rootless
 sandbox has `network=none`, a read-only root filesystem, no Docker socket, no
 host home or credentials, dropped capabilities, no-new-privileges, bounded
 CPU/memory/PIDs/time/output, and a hard writable-workspace quota.
@@ -102,7 +110,7 @@ CPU/memory/PIDs/time/output, and a hard writable-workspace quota.
 - deterministic Git commit and create-only GitHub branch-publication
   foundations.
 
-MIRAGE does not depend on model obedience. Malformed model output fails closed,
+The isolated runtime does not depend on model obedience. Malformed model output fails closed,
 and an unauthorized final mutation is rejected even when the model completed
 its requested edit inside the disposable workspace.
 

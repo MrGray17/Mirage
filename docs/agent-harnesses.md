@@ -74,7 +74,34 @@ Codex, Claude Code, and OpenCode plugin packages are in
 `integrations/opencode-plugin/`. OpenCode 1 users can use the native MCP
 configuration example in `integrations/opencode.jsonc`.
 
+## Cursor and other stdio clients
+
+After installing the Mirage executable, merge the `mirage` entry from
+[`integrations/cursor.mcp.json`](../integrations/cursor.mcp.json) into your
+Cursor project `.cursor/mcp.json` or global `~/.cursor/mcp.json` configuration.
+Preserve other server entries. See the [Cursor MCP documentation](https://cursor.com/docs/mcp).
+Restart the client and use its tool discovery to confirm Mirage is connected.
+This is a manual MCP integration, not a published Cursor marketplace plugin.
+
+To restrict the editing tools to a particular project, an operator can configure
+`mirage mcp --workspace /absolute/path/to/project` (use a native Windows path
+for the Windows frontend). Omit the `workspace` tool argument when using this
+mode. A different explicit workspace argument is rejected. This restricts
+workspace selection through Mirage's edit API; it is not an OS sandbox, does
+not constrain the agent's other tools, and does not pin a directory inode across
+requests. Configure the server in a trusted client configuration, not one that
+the agent can silently change.
+
 ## Tools
+
+### `mirage_capabilities`
+
+Read-only, versioned `mirage.integration-capabilities/v1` response describing
+cooperative proposal support, edit scope, maximum file/content/review size,
+approval model and the absence of native tool interception or external-agent
+sandboxing. This does not check platform readiness; use `mirage_doctor` for
+runtime diagnostics. This tool is introduced after v1.4.2 and requires a build
+that contains it.
 
 ### `mirage_doctor`
 
@@ -86,7 +113,7 @@ Qwen edit tools.
 Pass `file`, complete UTF-8 `content` proposed by the harness's current model,
 and optionally `workspace`. The file must exist and be a regular file. Mirage
 returns a quoted diff, source and proposed SHA-256 digests, and a plan hash.
-It does not modify the project. Show the diff to the user.
+It does not modify the project. Show the resolved workspace and diff to the user.
 
 ### `mirage_apply_proposal`
 
@@ -94,6 +121,9 @@ After approval, pass the same `file`, `content`, and `workspace`, plus
 `before_sha256`, `after_sha256`, and `plan_hash` from the preview and
 `approved: true`. Mirage rejects changed content, a changed project snapshot,
 or a missing approval assertion. A successful response says `COMMITTED`.
+The plan hash binds the resolved workspace path, visible baseline, target and
+exact bytes. Previews produced by older builds must be regenerated after an
+upgrade; identical files in different projects cannot share approval hashes.
 This path accepts up to 256 KiB of UTF-8 text without NUL bytes. It does not
 produce the Qwen run receipt or claim to sandbox the harness's model.
 

@@ -8,6 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/MrGray17/Mirage/internal/buildinfo"
@@ -65,18 +67,23 @@ type mcpVerifyOutput struct {
 func runMCP(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
+	workspaceArg := flags.String("workspace", "", "optional fixed project directory for editing tools")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(stdout, "Usage: mirage mcp")
+			fmt.Fprintln(stdout, "Usage: mirage mcp [--workspace DIR]")
 			fmt.Fprintln(stdout, "\nRuns the local Mirage MCP server over stdio for any compatible coding agent.")
 			return nil
 		}
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("usage: mirage mcp")
+		return errors.New("usage: mirage mcp [--workspace DIR]")
 	}
-	server := newMirageMCPServerWithProposal(runAutomationEntrypointContext, runMCPProposalContext)
+	fixedWorkspace, err := resolveMCPWorkspace(*workspaceArg)
+	if err != nil {
+		return err
+	}
+	server := newScopedMirageMCPServer(runAutomationEntrypointContext, runMCPProposalContext, fixedWorkspace)
 	if err := server.Run(context.Background(), &mcp.StdioTransport{MaxLineLength: 1 << 20}); err != nil {
 		return fmt.Errorf("serve MCP over stdio: %w", err)
 	}
@@ -95,12 +102,25 @@ func newMirageMCPServerWithContext(runner mcpContextCommandRunner) *mcp.Server {
 }
 
 func newMirageMCPServerWithProposal(runner mcpContextCommandRunner, proposalRunner mcpProposalRunner) *mcp.Server {
+	return newScopedMirageMCPServer(runner, proposalRunner, "")
+}
+
+// A fixed workspace limits the edit API, not the surrounding agent process.
+func newScopedMirageMCPServer(runner mcpContextCommandRunner, proposalRunner mcpProposalRunner, fixedWorkspace string) *mcp.Server {
 	server := mcp.NewServer(
 		&mcp.Implementation{Name: "mirage", Version: buildinfo.Version},
-		&mcp.ServerOptions{Instructions: "Use mirage_preview_proposal and mirage_apply_proposal for model-neutral edits: the model already running in this harness supplies complete file text. Show the escaped diff and obtain user approval before apply. Repeat the exact content and preview hashes. The older mirage_preview_edit and mirage_edit_file tools use an optional local Qwen agent. Never set approved=true without approval of the exact diff."},
+		&mcp.ServerOptions{Instructions: "Call mirage_capabilities to discover the transaction limits and configured workspace. Use mirage_preview_proposal and mirage_apply_proposal for model-neutral edits: the model already running in this harness supplies complete file text. Show the resolved workspace and escaped diff and obtain user approval before apply. Repeat the exact content and preview hashes. The older mirage_preview_edit and mirage_edit_file tools use an optional local Qwen agent. Never set approved=true without approval of the exact diff."},
 	)
 	closed := false
+	mcp.AddTool(server, &mcp.Tool{Name: "mirage_capabilities", Title: "Discover Mirage integration capabilities", Description: "Read the supported transaction scope, approval model and security boundary. Does not probe Docker or run a model.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closed}}, func(_ context.Context, _ *mcp.CallToolRequest, _ mcpDoctorInput) (*mcp.CallToolResult, integrationCapabilities, error) {
+		return nil, currentIntegrationCapabilities(fixedWorkspace), nil
+	})
 	proposalCall := func(ctx context.Context, input mcpProposalInput, mode string) (proposalResult, error) {
+		selectedWorkspace, err := selectMCPWorkspace(fixedWorkspace, input.Workspace)
+		if err != nil {
+			return proposalResult{}, err
+		}
+		input.Workspace = selectedWorkspace
 		request := proposalRequest{Mode: mode, File: input.File, Content: input.Content, BeforeSHA256: input.BeforeSHA256, AfterSHA256: input.AfterSHA256, PlanHash: input.PlanHash, Approved: input.Approved}
 		encoded, err := json.Marshal(request)
 		if err != nil {
@@ -170,6 +190,11 @@ func newMirageMCPServerWithProposal(runner mcpContextCommandRunner, proposalRunn
 		Description: "Run local Qwen in a disposable sandbox and return a verified escaped diff and source/proposed SHA-256 digests without changing the project file. Show the diff to the user before requesting approval.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: false, OpenWorldHint: &closed},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input mcpPreviewInput) (*mcp.CallToolResult, editPreviewSummary, error) {
+		selectedWorkspace, err := selectMCPWorkspace(fixedWorkspace, input.Workspace)
+		if err != nil {
+			return nil, editPreviewSummary{}, err
+		}
+		input.Workspace = selectedWorkspace
 		args := []string{"edit", "--preview", "--format", "json"}
 		if strings.TrimSpace(input.Workspace) != "" {
 			args = append(args, "--workspace", input.Workspace)
@@ -213,6 +238,11 @@ func newMirageMCPServerWithProposal(runner mcpContextCommandRunner, proposalRunn
 		if !validSHA256Digest(input.ExpectedBeforeSHA256) {
 			return nil, cliapi.AgentRunSummary{}, errors.New("expected_before_sha256 must be the source SHA-256 digest from the approved preview")
 		}
+		selectedWorkspace, err := selectMCPWorkspace(fixedWorkspace, input.Workspace)
+		if err != nil {
+			return nil, cliapi.AgentRunSummary{}, err
+		}
+		input.Workspace = selectedWorkspace
 		args := []string{"edit", "--yes", "--format", "json", "--expect-before-sha256", input.ExpectedBeforeSHA256, "--expect-after-sha256", input.ExpectedAfterSHA256}
 		if strings.TrimSpace(input.Workspace) != "" {
 			args = append(args, "--workspace", input.Workspace)
@@ -322,4 +352,76 @@ func (b *mcpLimitedBuffer) Write(value []byte) (int, error) {
 		b.truncated = true
 	}
 	return original, nil
+}
+
+// resolveMCPWorkspace interprets only operator startup configuration. The
+// client cannot replace a configured workspace with a tool argument.
+func resolveMCPWorkspace(configured string) (string, error) {
+	if configured == "" {
+		return "", nil
+	}
+	absolute, err := filepath.Abs(configured)
+	if err != nil {
+		return "", fmt.Errorf("resolve MCP workspace: %w", err)
+	}
+	resolved, err := filepath.EvalSymlinks(absolute)
+	if err != nil {
+		return "", fmt.Errorf("resolve MCP workspace: %w", err)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", fmt.Errorf("inspect MCP workspace: %w", err)
+	}
+	if !info.IsDir() {
+		return "", errors.New("MCP workspace must be a directory")
+	}
+	return resolved, nil
+}
+
+func selectMCPWorkspace(fixed, requested string) (string, error) {
+	if fixed == "" {
+		return requested, nil
+	}
+	if requested != "" && requested != fixed {
+		return "", errors.New("MCP editing tools are restricted to the configured workspace; omit the workspace argument")
+	}
+	return fixed, nil
+}
+
+type integrationCapabilities struct {
+	Schema                    string   `json:"schema"`
+	Version                   string   `json:"version"`
+	Mode                      string   `json:"mode"`
+	Workspace                 string   `json:"fixed_workspace,omitempty"`
+	WorkspaceScope            string   `json:"workspace_scope"`
+	ProposalOperations        []string `json:"proposal_operations"`
+	MaxFiles                  int      `json:"max_files"`
+	MaxContentBytes           int      `json:"max_content_bytes"`
+	MaxReviewBytes            int      `json:"max_review_bytes"`
+	RequiresLocalModel        bool     `json:"requires_local_model"`
+	RequiresDocker            bool     `json:"requires_docker"`
+	ApprovalModel             string   `json:"approval_model"`
+	Interception              bool     `json:"intercepts_native_agent_tools"`
+	ExternalAgentSandboxed    bool     `json:"external_agent_sandboxed"`
+	ProposalReceipt           bool     `json:"proposal_receipt"`
+	PlatformReadinessVerified bool     `json:"platform_readiness_verified"`
+}
+
+func currentIntegrationCapabilities(fixedWorkspace string) integrationCapabilities {
+	scope := "caller-selected"
+	if fixedWorkspace != "" {
+		scope = "operator-configured-edit-path"
+	}
+	return integrationCapabilities{
+		Schema: "mirage.integration-capabilities/v1",
+		Version: buildinfo.Version,
+		Mode: "cooperative-proposal",
+		Workspace: fixedWorkspace,
+		WorkspaceScope: scope,
+		ProposalOperations: []string{"modify-existing-regular-file"},
+		MaxFiles: 1,
+		MaxContentBytes: maxMCPProposalBytes,
+		MaxReviewBytes: maxProposalReviewBytes,
+		ApprovalModel: "caller-asserted-exact-preview",
+	}
 }
