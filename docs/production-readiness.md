@@ -23,7 +23,26 @@ A plan hash binds the resolved backend path, baseline identity and exact effects
 Input order is normalized. The hash is a preview identity, not an approval or
 apply credential. The response explicitly says `apply_available: false`.
 
-## P2 commit design (not implemented)
+## P2 experimental internal commit core
+
+The internal Linux batch committer is now implemented and fault-injection tests
+are included. It is deliberately not reachable through a CLI or MCP apply tool
+until independent review and the recovery/approval integration are complete.
+It uses an exclusive reserved `.mirage-commit-batch.json` intent inside the
+workspace, holding bounded before/after text, exact execution hash, inode
+identity and checksum. This is a sensitive recovery artifact (mode 0600),
+not an independently authenticated journal; never distribute it. The existing
+snapshotter refuses reserved staging artifacts, so an interrupted batch blocks
+subsequent Mirage writes. Each affected directory is synced; create uses a
+no-clobber link, modify replaces the staged file, and delete removes only the
+revalidated target. Recovery inspection is read-only and reports before, after
+or other state; it does not replay or undo changes. On success the intent is
+removed and its directory synced. No persistent terminal history or automatic
+repair is provided by this increment. Actual power-loss and WSL filesystem
+acceptance, per-syscall fault injection, independent authorization and a
+reviewed recovery resolution procedure remain required.
+
+### Target production design (remaining work)
 
 Do not call the existing single-file committer in a loop. A sequence of renames
 is not atomic across files, and other processes can see intermediate state.

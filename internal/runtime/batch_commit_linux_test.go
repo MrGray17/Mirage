@@ -4,8 +4,10 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -29,16 +31,20 @@ func batchTestPlan(t *testing.T) BatchPlan {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return BatchPlan{
+	plan := BatchPlan{
 		Workspace: real,
 		Baseline:  snapshot.Identity(),
-		PlanHash:   "sha256:" + strings.Repeat("a", 64),
 		Effects: []BatchEffect{
 			{Operation: tree.OperationModify, File: "a.txt", Before: batchTestText("before"), After: batchTestText("after"), Mode: 0o644},
 			{Operation: tree.OperationDelete, File: "b.txt", Before: batchTestText("before"), Mode: 0o644},
 			{Operation: tree.OperationCreate, File: "c.txt", After: batchTestText("created"), Mode: 0o644},
 		},
 	}
+	plan.PlanHash, err = BatchPlanIdentity(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plan
 }
 
 func TestBatchCommitCreatesModifiesDeletes(t *testing.T) {
@@ -136,5 +142,37 @@ func TestBatchCommitPreservesUnexpectedCreateTarget(t *testing.T) {
 	report, err := InspectBatch(plan.Workspace)
 	if err != nil || report.Observations[2].State != "OTHER_OR_UNAVAILABLE" {
 		t.Fatalf("unexpected recovery report: %+v %v", report, err)
+	}
+}
+
+func TestBatchCommitProcessExitLeavesRecoveryEvidence(t *testing.T) {
+	if os.Getenv("MIRAGE_BATCH_EXIT_HELPER") == "1" {
+		var plan BatchPlan
+		if err := json.Unmarshal([]byte(os.Getenv("MIRAGE_BATCH_TEST_PLAN")), &plan); err != nil {
+			os.Exit(72)
+		}
+		_ = commitBatch(context.Background(), plan, func(index int) error {
+			if index == 1 {
+				os.Exit(71)
+			}
+			return nil
+		})
+		os.Exit(73)
+	}
+	plan := batchTestPlan(t)
+	data, err := json.Marshal(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command(os.Args[0], "-test.run=^TestBatchCommitProcessExitLeavesRecoveryEvidence$")
+	command.Env = append(os.Environ(), "MIRAGE_BATCH_EXIT_HELPER=1", "MIRAGE_BATCH_TEST_PLAN="+string(data))
+	err = command.Run()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 71 {
+		t.Fatalf("helper did not exit at intended boundary: %v", err)
+	}
+	report, err := InspectBatch(plan.Workspace)
+	if err != nil || len(report.Observations) != 3 || report.Observations[0].State != "AFTER_OBSERVED" || report.Observations[1].State != "BEFORE_OBSERVED" || report.Observations[2].State != "BEFORE_OBSERVED" {
+		t.Fatalf("unexpected recovery after process exit: %+v %v", report, err)
 	}
 }

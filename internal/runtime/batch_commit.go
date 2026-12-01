@@ -76,10 +76,25 @@ func validBatchDigest(value string) bool {
 	return true
 }
 
+// BatchPlanIdentity binds the execution input, not merely the displayed diff.
+// This digest is not an approval signature.
+func BatchPlanIdentity(plan BatchPlan) (string, error) {
+	plan.PlanHash = ""
+	data, err := json.Marshal(plan)
+	if err != nil {
+		return "", err
+	}
+	return batchDigest(append([]byte("mirage.batch-execution/v1\x00"), data...)), nil
+}
+
 func validateBatchPlan(plan BatchPlan) error {
 	if plan.Workspace == "" || !validBatchDigest(plan.Baseline) || !validBatchDigest(plan.PlanHash) ||
 		len(plan.Effects) == 0 || len(plan.Effects) > batchMaxFiles {
 		return errors.New("invalid batch plan identity or effect count")
+	}
+	identity, err := BatchPlanIdentity(plan)
+	if err != nil || identity != plan.PlanHash {
+		return errors.New("batch plan hash does not match exact execution input")
 	}
 	total := 0
 	seen := make(map[string]bool)
@@ -404,6 +419,11 @@ func applyBatchEffect(ctx context.Context, root *os.Root, effect BatchEffect, st
 	}
 	if err := requireBatchState(root, effect.File, effect.Before, effect.Mode); err != nil {
 		return err
+	}
+	if effect.After != nil {
+		if err := requireBatchState(root, stage, effect.After, effect.Mode); err != nil {
+			return err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return err
