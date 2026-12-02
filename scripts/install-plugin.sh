@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version="${MIRAGE_VERSION:-1.4.4}"
+version="${MIRAGE_VERSION:-1.5.0-beta.1}"
 harness="all"
 if [[ "${1:-}" == "--only" && $# -eq 2 ]]; then
   harness="$2"

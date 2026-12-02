@@ -12,11 +12,11 @@ This guide uses your existing coding agent and its existing model. It covers the
 
 On Linux or WSL Bash:
 
-    curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.4/scripts/install-plugin.sh | bash
+    curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.0-beta.1/scripts/install-plugin.sh | bash
 
 On Windows PowerShell (WSL2 with Ubuntu required):
 
-    irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.4/scripts/install-plugin.ps1 | iex
+    irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.0-beta.1/scripts/install-plugin.ps1 | iex
 
 The installer downloads checksum-verified binaries and configures detected supported agents. Open a new terminal if needed, restart your coding agent, and check the installed version:
 

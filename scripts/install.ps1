@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Distribution = "",
-    [string]$Version = "1.4.4-dev"
+    [string]$Version = "1.5.0-beta.1-dev"
 )
 
 $ErrorActionPreference = "Stop"
