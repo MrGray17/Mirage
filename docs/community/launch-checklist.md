@@ -7,7 +7,7 @@ The repository is public, but a healthy community needs more than a public URL. 
 - [x] Select Apache License 2.0 and add the complete standard LICENSE file.
 - [ ] Audit existing contributions and bundled third-party material to confirm that the project has the rights to distribute them under the stated licensing arrangement; preserve all applicable third-party notices.
 - [ ] Decide whether to adopt a separate CLA or DCO. No separate process is currently published; Apache-2.0 Section 5 governs intentionally submitted contributions unless a separate written agreement applies.
-- [ ] Publish a private conduct-reporting contact method and update CODE_OF_CONDUCT.md.
+- [x] Publish a private conduct-reporting contact method and update CODE_OF_CONDUCT.md.
 - [ ] Enable GitHub private vulnerability reporting and test that the reporting flow is available.
 
 ## Repository setup

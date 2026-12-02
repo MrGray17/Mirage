@@ -7,7 +7,7 @@ MIRAGE is a security-sensitive project. Reports about authorization bypass, work
 **Do not publish exploit details, proof-of-concept code, credentials, or affected private repository data in a public issue or pull request.**
 
 1. Open the repository's Security tab and use Report a vulnerability to create a private GitHub Security Advisory, if private vulnerability reporting is enabled.
-2. If that option is unavailable, contact the maintainer privately using the contact method published on the repository owner's GitHub profile. Do not post technical details publicly while requesting a private reporting route.
+2. If that option is unavailable, email [hammoubelyazid@gmail.com](mailto:hammoubelyazid@gmail.com) with the subject Mirage security report. Do not post technical details publicly.
 3. Include the affected Mirage version and full commit SHA, operating system and backend, a concise impact description, minimal reproduction steps, and relevant sanitized logs.
 
 Do not test against systems or repositories you do not own or have explicit permission to assess. Do not include API keys, access tokens, private keys, or real customer data in a report.

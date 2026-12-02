@@ -31,7 +31,7 @@ This code applies in MIRAGE repository issues, pull requests, discussions, revie
 
 Project maintainers are responsible for clarifying and enforcing these standards. Reports will be reviewed fairly and handled as privately as the circumstances allow.
 
-For a conduct concern, contact the maintainer privately using the contact method published on the repository owner's GitHub profile. If no private contact method is available, do not post names or incident details publicly; request a private reporting route instead.
+For a conduct concern, email [hammoubelyazid@gmail.com](mailto:hammoubelyazid@gmail.com) with the subject Mirage conduct report. Do not post names or incident details publicly.
 
 Maintainers may edit or remove harmful content, close discussions, restrict participation, or take other proportionate action. Serious or repeated violations may result in removal from project spaces.
 
