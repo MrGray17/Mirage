@@ -309,7 +309,7 @@ func writeIntegrationCheckReport(writer io.Writer, jsonOutput bool, report integ
 // server and verifies discovery, capabilities, and a preview against a scratch
 // file. The preview is never applied.
 func checkIntegrationMCP(ctx context.Context, scratchParent string) (returnErr error) {
-	root, err := os.MkdirTemp(scratchParent, "mirage-check-")
+	root, err := createIntegrationScratch(scratchParent)
 	if err != nil {
 		return err
 	}
@@ -340,6 +340,52 @@ func checkIntegrationMCP(ctx context.Context, scratchParent string) (returnErr e
 		returnErr = errors.Join(returnErr, session.Close())
 	}()
 	return checkMCPPreview(ctx, session, workspace, before, after)
+}
+
+
+func createIntegrationScratch(preferredParent string) (string, error) {
+	candidates := []string{preferredParent}
+	if runtime.GOOS != "windows" {
+		candidates = append(candidates, "/var/tmp", "/dev/shm")
+	}
+	for _, parent := range candidates {
+		if strings.TrimSpace(parent) == "" {
+			continue
+		}
+		root, err := os.MkdirTemp(parent, "mirage-check-")
+		if err != nil {
+			continue
+		}
+		if integrationPathsOverlap(root, os.TempDir()) {
+			_ = os.RemoveAll(root)
+			continue
+		}
+		return root, nil
+	}
+	return "", errors.New("could not create a private first-run workspace outside the protected temporary root")
+}
+
+func integrationPathsOverlap(first, second string) bool {
+	resolve := func(path string) string {
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			return filepath.Clean(path)
+		}
+		if physical, err := filepath.EvalSymlinks(absolute); err == nil {
+			return filepath.Clean(physical)
+		}
+		return filepath.Clean(absolute)
+	}
+	first = resolve(first)
+	second = resolve(second)
+	contains := func(parent, target string) bool {
+		relative, err := filepath.Rel(parent, target)
+		if err != nil {
+			return false
+		}
+		return relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)))
+	}
+	return contains(first, second) || contains(second, first)
 }
 
 func checkMCPPreview(ctx context.Context, session *mcp.ClientSession, workspace, before, after string) error {
