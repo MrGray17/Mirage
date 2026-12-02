@@ -383,7 +383,7 @@ func checkMCPPreview(ctx context.Context, session *mcp.ClientSession, workspace,
 	}
 
 	previewResult, err := session.CallTool(ctx, &mcp.CallToolParams{
-		Name: "mirage_preview_proposal",
+		Name:      "mirage_preview_proposal",
 		Arguments: map[string]any{"file": "check.txt", "content": after},
 	})
 	if err != nil {
