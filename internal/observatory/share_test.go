@@ -74,3 +74,32 @@ func TestShareSummaryRejectsInvalidAndOversizedInput(t *testing.T) {
 		}
 	}
 }
+
+func TestShareSummaryPreservesRejectedAndDeniedOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		evidence  *receipt.Receipt
+		outcome   string
+		denied    int
+		committed int
+	}{
+		{rejectedAgentEvidence(t), "REJECTED", 1, 0},
+		{testEvidence(t, "private task", "/workspace/README.md", true), "COMMITTED", 3, 1},
+	} {
+		encoded, err := receipt.Marshal(tc.evidence)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := RenderShareSummary(encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got ShareSummary
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Outcome != tc.outcome || got.DeniedEffects != tc.denied ||
+			got.CommittedMutations != tc.committed || got.ObservedMutations != 1 {
+			t.Fatalf("wrong effect accounting: %+v", got)
+		}
+	}
+}

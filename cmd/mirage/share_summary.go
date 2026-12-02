@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"os"
 	"path/filepath"
 
 	"github.com/MrGray17/Mirage/internal/observatory"
@@ -24,6 +25,10 @@ func runShareSummary(args []string, stdout, stderr io.Writer) error {
 	path, err := filepath.Abs(flags.Arg(0))
 	if err != nil {
 		return errors.New("cannot resolve receipt path")
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return errors.New("receipt must be a regular file")
 	}
 	encoded, err := readBoundedRegular(path, 4<<20)
 	if err != nil {
