@@ -1,11 +1,13 @@
 # MIRAGE
 
-**Git gives developers version control. MIRAGE aims to give AI agents
-controlled transactional execution.**
+**Let AI agents work. Keep control of what becomes real.**
+
+Preview exact AI-generated changes before committing them. Use your existing
+coding agent, or run a supported agent inside Mirage's isolated runtime.
 
 [![CI](https://github.com/MrGray17/Mirage/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MrGray17/Mirage/actions/workflows/ci.yml) [![Live acceptance](https://github.com/MrGray17/Mirage/actions/workflows/live-acceptance.yml/badge.svg?branch=main)](https://github.com/MrGray17/Mirage/actions/workflows/live-acceptance.yml) [![Go](https://img.shields.io/badge/Go-1.27.4%2B-00ADD8?logo=go)](https://go.dev/) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-[5-minute quickstart](docs/quickstart.md) · [Why Mirage?](docs/why-mirage.md) · [Roadmap](ROADMAP.md) · [Support](SUPPORT.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Contributing](CONTRIBUTING.md)
+[5-minute quickstart](docs/quickstart.md) · [Try a disposable demo](docs/community/try-mirage.md) · [Join the beta](docs/community/beta-testing.md) · [Why Mirage?](docs/why-mirage.md) · [Roadmap](ROADMAP.md) · [Support](SUPPORT.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Contributing](CONTRIBUTING.md)
 
 MIRAGE is a model-agnostic transactional security runtime for AI coding agents.
 Use the model and coding agent you already prefer. The cooperative plugin
@@ -21,6 +23,16 @@ For other compatible clients, generate a configuration with `mirage integration-
 A fixed-scope `--preview-only` MCP session also supports separate operator review
 via `mirage review-proposal`. These commands require a build containing the new
 integration functionality. See the [agent integration guide](docs/agent-harnesses.md).
+
+## Choose your workflow
+
+| I want to… | Start here |
+| --- | --- |
+| Review edits from my existing coding agent | [Cooperative quickstart](docs/quickstart.md) |
+| Try exact preview and commit in a disposable project without a model | [Reproducible demo](docs/community/try-mirage.md) |
+| Evaluate enforced agent isolation | [Local Qwen runtime](docs/qwen-local-agent.md) |
+| Evaluate experimental multi-file plans and recovery | [Production readiness](docs/production-readiness.md) |
+| Help make Mirage better | [Beta testing](docs/community/beta-testing.md) |
 
 ## Install in one command
 

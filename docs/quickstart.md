@@ -21,6 +21,11 @@ On Windows PowerShell (WSL2 with Ubuntu required):
 The installer downloads checksum-verified binaries and configures detected supported agents. Open a new terminal if needed, restart your coding agent, and check the installed version:
 
     mirage version
+    mirage check
+
+The local check verifies a real no-write MCP preview. It does not prove your
+coding agent loaded its plugin. To check CLI plugin registration, use
+`mirage check --agent auto`; then restart the actual client and confirm its tools.
 
 For a particular supported harness, or for a manual MCP client configuration, see the agent integration guide.
 
@@ -56,6 +61,9 @@ For stronger process isolation, the separate local Qwen or supported isolated-ag
 2. Confirm that Mirage is installed and that the agent's MCP tool list includes Mirage.
 3. For a manual setup or a fixed project scope, follow the agent integration guide.
 4. Do not work around a preview-only configuration by switching to native write tools; that would bypass the intended review path.
+
+Prefer to try synthetic files first? Follow the [disposable demo](community/try-mirage.md).
+If you can spare a few minutes, report your experience through the [beta program](community/beta-testing.md).
 
 Useful references:
 
