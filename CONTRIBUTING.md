@@ -27,7 +27,7 @@ MIRAGE uses Go 1.27.4 or newer. A clean checkout is important because source-bui
 
 The standard local checks are:
 
-    gofmt -w <changed-go-files>
+    gofmt -w path/to/changed.go
     go vet ./...
     go test -race -count=1 ./...
     go build ./cmd/mirage
