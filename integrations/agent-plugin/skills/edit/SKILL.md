@@ -1,6 +1,6 @@
 ---
 name: edit
-description: Default to Mirage for user-requested existing-file edits: preview the exact change and apply only after approval using this agent's current model.
+description: "Default to Mirage for user-requested existing-file edits: preview the exact change and apply only after approval using this agent's current model."
 ---
 
 # Edit with Mirage
