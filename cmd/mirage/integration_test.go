@@ -236,12 +236,17 @@ func TestParseAgentPluginRegistration(t *testing.T) {
 		version    string
 		wantErr    bool
 	}{
-		{name: "codex installed", agent: "codex", output: "{\"installed\":[{\"pluginId\":\"mirage@mirage-marketplace\",\"version\":\"1.4.4\"}]}", registered: true, version: "1.4.4"},
+		{name: "codex installed", agent: "codex", output: "{\"installed\":[{\"pluginId\":\"mirage@mirage-marketplace\",\"version\":\"1.4.4\",\"enabled\":true}]}", registered: true, version: "1.4.4"},
+		{name: "codex disabled", agent: "codex", output: "{\"installed\":[{\"pluginId\":\"mirage@mirage-marketplace\",\"version\":\"1.4.4\",\"enabled\":false}]}"},
+		{name: "codex unknown state", agent: "codex", output: "{\"installed\":[{\"pluginId\":\"mirage@mirage-marketplace\",\"version\":\"1.4.4\"}]}", wantErr: true},
 		{name: "codex missing", agent: "codex", output: "{\"installed\":[]}"},
-		{name: "claude installed", agent: "claude", output: "mirage@mirage-marketplace (enabled)", registered: true},
-		{name: "claude missing", agent: "claude", output: "No plugins installed"},
-		{name: "opencode installed", agent: "opencode", output: "mirage enabled github:MrGray17/Mirage#v1.4.4::path:integrations/opencode-plugin", registered: true},
-		{name: "opencode unrelated", agent: "opencode", output: "mirage enabled local", registered: false},
+		{name: "claude installed", agent: "claude", output: "[{\"id\":\"mirage@mirage-marketplace\",\"enabled\":true,\"version\":\"1.4.4\",\"scope\":\"user\"}]", registered: true, version: "1.4.4"},
+		{name: "claude disabled", agent: "claude", output: "[{\"id\":\"mirage@mirage-marketplace\",\"enabled\":false,\"version\":\"1.4.4\"}]"},
+		{name: "claude conflicting", agent: "claude", output: "[{\"id\":\"mirage@mirage-marketplace\",\"enabled\":true,\"version\":\"1.4.4\"},{\"id\":\"mirage@mirage-marketplace\",\"enabled\":true,\"version\":\"1.4.5\"}]", wantErr: true},
+		{name: "claude missing", agent: "claude", output: "[]"},
+		{name: "opencode installed", agent: "opencode", output: "mirage enabled github:MrGray17/Mirage#v1.4.4::path:integrations/opencode-plugin", registered: true, version: "1.4.4"},
+		{name: "opencode disabled", agent: "opencode", output: "mirage disabled github:MrGray17/Mirage#v1.4.4::path:integrations/opencode-plugin"},
+		{name: "opencode unrelated", agent: "opencode", output: "mirage enabled github:other/MrGray17/Mirage#v1.4.4::path:integrations/opencode-plugin"},
 		{name: "bad codex json", agent: "codex", output: "not json", wantErr: true},
 		{name: "unknown", agent: "cursor", output: "mirage", wantErr: true},
 	}

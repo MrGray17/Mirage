@@ -35,7 +35,7 @@ or a second model.
    verify the CLI's plugin registration:
    mirage check --agent codex, mirage check --agent claude,
    mirage check --agent opencode, or mirage check --agent auto.
-   This checks the CLI's registration inventory; it cannot prove that an
+   The check requires an enabled Mirage entry and a reported version; use `--plugin-version VERSION` to require an exact release. It cannot prove that an
    already-running GUI process has reloaded the plugin.
 4. Restart the agent, open a Git repository, and ask:
 

@@ -78,7 +78,7 @@ plugin.
 ### Agent registration
 
 `mirage check --agent codex|claude|opencode|auto` inspects the CLI's plugin
-inventory. It confirms that the plugin is registered according to that CLI.
+inventory. It requires the CLI to report an enabled Mirage plugin and its version. An optional `--plugin-version VERSION` requires an exact match. This is still configuration evidence, not proof of loaded tools.
 It does not confirm that an already-running application loaded the plugin or
 that a real model invoked it.
 

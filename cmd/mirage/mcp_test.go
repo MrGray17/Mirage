@@ -602,6 +602,55 @@ func TestMCPStdioProcessCanPreviewWithoutChangingProject(t *testing.T) {
 		_ = session.Close()
 		t.Fatal(err)
 	}
+	// Exercise a separate mutating acceptance path only in this disposable test.
+	preview, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "mirage_preview_proposal", Arguments: map[string]any{"file": "check.txt", "content": after}})
+	if err != nil || preview == nil || preview.IsError {
+		t.Fatalf("preview: %v %v", preview, err)
+	}
+	encoded, err := json.Marshal(preview.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var proposal proposalResult
+	if err := json.Unmarshal(encoded, &proposal); err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{
+		"file": "check.txt", "content": after, "approved": false,
+		"before_sha256": proposal.Preview.BeforeSHA256, "after_sha256": proposal.Preview.AfterSHA256, "plan_hash": proposal.Preview.PlanHash,
+	}
+	for _, rejected := range []string{"unapproved", "changed-content"} {
+		if rejected == "changed-content" {
+			args["approved"], args["content"] = true, "different"
+		}
+		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: args})
+		if err != nil || result == nil || !result.IsError {
+			t.Fatalf("%s apply was not rejected: %v %v", rejected, result, err)
+		}
+		if _, err := inspectIntegrationScratch(workspace, before); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args["approved"], args["content"] = true, after
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: args})
+	if err != nil || result == nil || result.IsError {
+		t.Fatalf("approved apply: %v %v", result, err)
+	}
+	encoded, err = json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var applied proposalResult
+	if err := json.Unmarshal(encoded, &applied); err != nil || applied.Outcome != "COMMITTED" || applied.Preview.PlanHash != proposal.Preview.PlanHash {
+		t.Fatalf("unexpected apply result: %+v %v", applied, err)
+	}
+	if _, err := inspectIntegrationScratch(workspace, after); err != nil {
+		t.Fatal(err)
+	}
+	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: args})
+	if err != nil || result == nil || !result.IsError {
+		t.Fatalf("stale preview replay accepted: %v %v", result, err)
+	}
 	if err := session.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -613,7 +662,7 @@ func TestMCPStdioProcessCanPreviewWithoutChangingProject(t *testing.T) {
 		t.Fatal("check changed the parent process environment")
 	}
 	actual, err := os.ReadFile(filepath.Join(workspace, "check.txt"))
-	if err != nil || string(actual) != before {
-		t.Fatalf("stdio preview changed project: %q %v", actual, err)
+	if err != nil || string(actual) != after {
+		t.Fatalf("stdio approved apply produced unexpected bytes: %q %v", actual, err)
 	}
 }

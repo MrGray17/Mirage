@@ -199,9 +199,10 @@ func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	agent := flags.String("agent", "", "also verify plugin registration: codex, claude, opencode, or auto")
 	jsonOutput := flags.Bool("json", false, "emit the integration check report as JSON")
+	expectedVersion := flags.String("plugin-version", "", "require this exact registered plugin version (requires --agent)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(stdout, "Usage: mirage check [--agent codex|claude|opencode|auto] [--json]")
+			fmt.Fprintln(stdout, "Usage: mirage check [--agent codex|claude|opencode|auto] [--plugin-version VERSION] [--json]")
 			fmt.Fprintln(stdout, "\nChecks the real MCP stdio handshake, capabilities, and a no-write proposal preview in a private scratch project.")
 			fmt.Fprintln(stdout, "Use --agent to also verify plugin registration in an installed coding-agent CLI.")
 			fmt.Fprintln(stdout, "Does not require Docker, Ollama, a model API key, or changes to your project.")
@@ -210,10 +211,14 @@ func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("usage: mirage check [--agent codex|claude|opencode|auto] [--json]")
+		return errors.New("usage: mirage check [--agent codex|claude|opencode|auto] [--plugin-version VERSION] [--json]")
 	}
 	if *agent != "" && *agent != "auto" && *agent != "codex" && *agent != "claude" && *agent != "opencode" {
 		return errors.New("--agent must be codex, claude, opencode, or auto")
+	}
+
+	if *expectedVersion != "" && *agent == "" {
+		return errors.New("--plugin-version requires --agent")
 	}
 
 	report := integrationCheckReport{Schema: "mirage.integration-check/v1", Version: buildinfo.Version, Platform: runtime.GOOS + "/" + runtime.GOARCH}
@@ -238,7 +243,7 @@ func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
 	report.ScratchWorkspaceUnchanged = true
 
 	if *agent != "" {
-		registrations, err := checkAgentRegistrations(ctx, *agent)
+		registrations, err := checkAgentRegistrations(ctx, *agent, *expectedVersion)
 		report.AgentRegistrations = registrations
 		if err != nil {
 			report.Error = err.Error()
@@ -514,7 +519,7 @@ func mcpResultText(result *mcp.CallToolResult) string {
 	return "non-text error details"
 }
 
-func checkAgentRegistrations(ctx context.Context, requested string) ([]agentRegistration, error) {
+func checkAgentRegistrations(ctx context.Context, requested, expectedVersion string) ([]agentRegistration, error) {
 	names := []string{requested}
 	if requested == "auto" {
 		names = []string{"codex", "claude", "opencode"}
@@ -533,7 +538,9 @@ func checkAgentRegistrations(ctx context.Context, requested string) ([]agentRegi
 		switch name {
 		case "codex":
 			args = []string{"plugin", "list", "--marketplace", "mirage-marketplace", "--json"}
-		case "claude", "opencode":
+		case "claude":
+			args = []string{"plugin", "list", "--json"}
+		case "opencode":
 			args = []string{"plugin", "list"}
 		default:
 			return registrations, fmt.Errorf("unsupported coding-agent CLI %q", name)
@@ -557,7 +564,9 @@ func checkAgentRegistrations(ctx context.Context, requested string) ([]agentRegi
 		}
 		registrations = append(registrations, agentRegistration{Agent: name, Registered: registered, Version: version})
 		if !registered {
-			failures = append(failures, fmt.Sprintf("MIRAGE plugin is not registered in %s; rerun the Mirage installer for %s, then restart the app", name, name))
+			failures = append(failures, fmt.Sprintf("MIRAGE plugin is missing or disabled in %s; install or enable it, then restart the app", name))
+		} else if expectedVersion != "" && version != expectedVersion {
+			failures = append(failures, fmt.Sprintf("%s plugin version does not match the requested release %q; refresh the plugin and rerun the check", name, expectedVersion))
 		}
 	}
 	if len(registrations) == 0 && len(failures) == 0 {
@@ -569,40 +578,73 @@ func checkAgentRegistrations(ctx context.Context, requested string) ([]agentRegi
 	return registrations, nil
 }
 
+// Inventory is a CLI-reported configuration check, not proof of loaded tools.
 func parseAgentPluginRegistration(agent string, output []byte) (bool, string, error) {
 	switch agent {
-	case "codex":
-		var response struct {
-			Installed []struct {
-				PluginID string `json:"pluginId"`
-				Version  string `json:"version"`
-			} `json:"installed"`
+	case "codex", "claude":
+		type pluginEntry struct {
+			PluginID string `json:"pluginId"`
+			ID       string `json:"id"`
+			Version  string `json:"version"`
+			Enabled  *bool  `json:"enabled"`
 		}
-		if err := json.Unmarshal(output, &response); err != nil {
-			return false, "", fmt.Errorf("could not parse Codex plugin inventory: %w", err)
-		}
-		for _, plugin := range response.Installed {
-			if plugin.PluginID == "mirage@mirage-marketplace" {
-				return true, plugin.Version, nil
+		var entries []pluginEntry
+		if agent == "codex" {
+			var response struct {
+				Installed []pluginEntry `json:"installed"`
 			}
+			if err := json.Unmarshal(output, &response); err != nil || response.Installed == nil {
+				return false, "", errors.New("could not parse Codex installed-plugin inventory")
+			}
+			entries = response.Installed
+		} else if err := json.Unmarshal(output, &entries); err != nil || entries == nil {
+			return false, "", errors.New("could not parse Claude installed-plugin inventory")
 		}
-		return false, "", nil
-	case "claude":
-		if strings.Contains(string(output), "mirage@mirage-marketplace") {
-			return true, "", nil
+		var version string
+		found := false
+		for _, plugin := range entries {
+			id := plugin.PluginID
+			if agent == "claude" {
+				id = plugin.ID
+			}
+			if id != "mirage@mirage-marketplace" {
+				continue
+			}
+			if plugin.Enabled == nil {
+				return false, "", errors.New("plugin inventory does not report whether Mirage is enabled")
+			}
+			if !*plugin.Enabled {
+				continue
+			}
+			if plugin.Version == "" || plugin.Version == "unknown" {
+				return false, "", errors.New("plugin inventory does not report the Mirage version")
+			}
+			if found && version != plugin.Version {
+				return false, "", errors.New("multiple enabled Mirage versions are reported; resolve the conflicting installations")
+			}
+			found, version = true, plugin.Version
 		}
-		return false, "", nil
+		return found, version, nil
 	case "opencode":
+		const prefix = "github:MrGray17/Mirage#v"
+		const suffix = "::path:integrations/opencode-plugin"
+		var version string
 		for _, line := range strings.Split(string(output), "\n") {
 			fields := strings.Fields(line)
-			if len(fields) >= 3 && fields[0] == "mirage" {
-				source := strings.Join(fields[2:], " ")
-				if strings.Contains(source, "MrGray17/Mirage") && strings.Contains(source, "integrations/opencode-plugin") {
-					return true, "", nil
-				}
+			if len(fields) != 3 || fields[0] != "mirage" || fields[1] != "enabled" {
+				continue
 			}
+			source := fields[2]
+			if !strings.HasPrefix(source, prefix) || !strings.HasSuffix(source, suffix) {
+				continue
+			}
+			current := strings.TrimSuffix(strings.TrimPrefix(source, prefix), suffix)
+			if current == "" || (version != "" && current != version) {
+				return false, "", errors.New("invalid or conflicting Mirage OpenCode version")
+			}
+			version = current
 		}
-		return false, "", nil
+		return version != "", version, nil
 	default:
 		return false, "", fmt.Errorf("unsupported coding-agent CLI %q", agent)
 	}

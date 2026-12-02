@@ -271,6 +271,9 @@ if ($helpText.Contains('  mirage check')) {
             $checkArgs = @('--agent', $Only)
         }
     }
+    if ($checkArgs.Count -gt 0 -and $checkHelp.Contains('--plugin-version')) {
+        $checkArgs += @('--plugin-version', $Version)
+    }
     & $frontend check @checkArgs
     if ($LASTEXITCODE -ne 0) { throw 'Mirage integration check failed. See the agent integration guide.' }
 }

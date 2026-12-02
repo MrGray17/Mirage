@@ -190,8 +190,9 @@ fi
 
 # Newer builds verify agent registration as well as the real MCP preview path.
 # Keep older pinned release binaries installable until the next release ships.
-if "$target" help | grep -Fq "  mirage check"; then
-  check_help="$("$target" check --help 2>&1 || true)"
+help_text="$("$target" help)" || { echo "Could not read installed Mirage help." >&2; exit 1; }
+if [[ "$help_text" == *"  mirage check"* ]]; then
+  check_help="$("$target" check --help 2>&1)" || { echo "Could not read Mirage check help." >&2; exit 1; }
   check_agent=""
   if [[ "$check_help" == *"--agent"* ]]; then
     if [[ "$harness" == all && "$found" -gt 0 ]]; then
@@ -201,7 +202,11 @@ if "$target" help | grep -Fq "  mirage check"; then
     fi
   fi
   if [[ -n "$check_agent" ]]; then
-    "$target" check --agent "$check_agent" || {
+    check_args=(--agent "$check_agent")
+    if [[ "$check_help" == *"--plugin-version"* ]]; then
+      check_args+=(--plugin-version "$version")
+    fi
+    "$target" check "${check_args[@]}" || {
       echo "Mirage installation or agent registration check failed. See the agent integration guide." >&2
       exit 1
     }
