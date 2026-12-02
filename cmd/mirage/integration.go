@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -309,16 +310,20 @@ func writeIntegrationCheckReport(writer io.Writer, jsonOutput bool, report integ
 // server and verifies discovery, capabilities, and a preview against a scratch
 // file. The preview is never applied.
 func checkIntegrationMCP(ctx context.Context, scratchParent string) (returnErr error) {
-	root, err := createIntegrationScratch(scratchParent)
+	root, err := os.MkdirTemp(scratchParent, "mirage-check-")
 	if err != nil {
 		return err
 	}
 	defer func() {
 		returnErr = errors.Join(returnErr, os.RemoveAll(root))
 	}()
+	workspace, executionTemp, err := prepareIntegrationCheckDirectories(root)
+	if err != nil {
+		return err
+	}
 	const before = "Mirage preview check: before\n"
 	const after = "Mirage preview check: after\n"
-	target := filepath.Join(root, "check.txt")
+	target := filepath.Join(workspace, "check.txt")
 	if err := os.WriteFile(target, []byte(before), 0o600); err != nil {
 		return err
 	}
@@ -326,11 +331,8 @@ func checkIntegrationMCP(ctx context.Context, scratchParent string) (returnErr e
 	if err != nil {
 		return fmt.Errorf("locate Mirage executable: %w", err)
 	}
-	workspace, err := resolveMCPWorkspace(root)
-	if err != nil {
-		return err
-	}
 	command := exec.CommandContext(ctx, executable, "mcp", "--workspace", workspace)
+	configureIntegrationCheckEnvironment(command, executionTemp)
 	client := mcp.NewClient(&mcp.Implementation{Name: "mirage-first-run-check", Version: "1"}, nil)
 	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: command}, nil)
 	if err != nil {
@@ -342,50 +344,33 @@ func checkIntegrationMCP(ctx context.Context, scratchParent string) (returnErr e
 	return checkMCPPreview(ctx, session, workspace, before, after)
 }
 
-
-func createIntegrationScratch(preferredParent string) (string, error) {
-	candidates := []string{preferredParent}
-	if runtime.GOOS != "windows" {
-		candidates = append(candidates, "/var/tmp", "/dev/shm")
+// Keep the real fixture and the backend disposable root as siblings, even
+// when the user cache itself is under the system temporary directory.
+func prepareIntegrationCheckDirectories(root string) (string, string, error) {
+	workspace := filepath.Join(root, "workspace")
+	executionTemp := filepath.Join(root, "execution")
+	for _, directory := range []string{workspace, executionTemp} {
+		if err := os.Mkdir(directory, 0o700); err != nil {
+			return "", "", err
+		}
 	}
-	for _, parent := range candidates {
-		if strings.TrimSpace(parent) == "" {
-			continue
-		}
-		root, err := os.MkdirTemp(parent, "mirage-check-")
-		if err != nil {
-			continue
-		}
-		if integrationPathsOverlap(root, os.TempDir()) {
-			_ = os.RemoveAll(root)
-			continue
-		}
-		return root, nil
+	workspace, err := resolveMCPWorkspace(workspace)
+	if err != nil {
+		return "", "", err
 	}
-	return "", errors.New("could not create a private first-run workspace outside the protected temporary root")
+	executionTemp, err = resolveMCPWorkspace(executionTemp)
+	if err != nil {
+		return "", "", err
+	}
+	return workspace, executionTemp, nil
 }
 
-func integrationPathsOverlap(first, second string) bool {
-	resolve := func(path string) string {
-		absolute, err := filepath.Abs(path)
-		if err != nil {
-			return filepath.Clean(path)
-		}
-		if physical, err := filepath.EvalSymlinks(absolute); err == nil {
-			return filepath.Clean(physical)
-		}
-		return filepath.Clean(absolute)
+func configureIntegrationCheckEnvironment(command *exec.Cmd, executionTemp string) {
+	// The native backend uses TMPDIR. Windows runs proposals in WSL with
+	// its own Linux temporary root; do not pass a Windows path as TMPDIR.
+	if runtime.GOOS != "windows" {
+		command.Env = append(command.Environ(), "TMPDIR="+executionTemp)
 	}
-	first = resolve(first)
-	second = resolve(second)
-	contains := func(parent, target string) bool {
-		relative, err := filepath.Rel(parent, target)
-		if err != nil {
-			return false
-		}
-		return relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)))
-	}
-	return contains(first, second) || contains(second, first)
 }
 
 func checkMCPPreview(ctx context.Context, session *mcp.ClientSession, workspace, before, after string) error {

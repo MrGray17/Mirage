@@ -76,7 +76,8 @@ jobs:
           test "$(stat -c '%a' "$installed")" = "755"
 
           # Exercise the actual installed executable, not only Go test helpers.
-          HOME="$install_home" "$installed" check --json > "$wrapper_dir/check.json"
+          # Deliberately nest the cache within the inherited temporary root.
+          HOME="$install_home" XDG_CACHE_HOME="$install_home/.cache" TMPDIR="$(dirname "$install_home")" "$installed" check --json > "$wrapper_dir/check.json"
           python3 - "$wrapper_dir/check.json" <<'PY'
           import json
           import sys

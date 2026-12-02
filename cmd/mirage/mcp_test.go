@@ -573,7 +573,13 @@ func TestMCPStdioProcessCanPreviewWithoutChangingProject(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the Windows frontend needs an installed WSL backend for proposal execution")
 	}
-	workspace := t.TempDir()
+	parent := t.TempDir()
+	// Reproduce a cache/workspace nested inside the inherited temporary root.
+	t.Setenv("TMPDIR", parent)
+	workspace, executionTemp, err := prepareIntegrationCheckDirectories(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
 	const before = "before\n"
 	const after = "after\n"
 	if err := os.WriteFile(filepath.Join(workspace, "check.txt"), []byte(before), 0o600); err != nil {
@@ -586,6 +592,7 @@ func TestMCPStdioProcessCanPreviewWithoutChangingProject(t *testing.T) {
 		"MIRAGE_MCP_PROPOSAL_HELPER=1",
 		"MIRAGE_MCP_PROPOSAL_WORKSPACE="+workspace,
 	)
+	configureIntegrationCheckEnvironment(command, executionTemp)
 	client := mcp.NewClient(&mcp.Implementation{Name: "mirage-stdio-proposal-test", Version: "1"}, nil)
 	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: command}, nil)
 	if err != nil {
@@ -597,6 +604,13 @@ func TestMCPStdioProcessCanPreviewWithoutChangingProject(t *testing.T) {
 	}
 	if err := session.Close(); err != nil {
 		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(executionTemp)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("disposable execution directory not cleaned: %v %v", entries, err)
+	}
+	if os.Getenv("TMPDIR") != parent {
+		t.Fatal("check changed the parent process environment")
 	}
 	actual, err := os.ReadFile(filepath.Join(workspace, "check.txt"))
 	if err != nil || string(actual) != before {
