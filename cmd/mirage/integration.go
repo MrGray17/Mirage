@@ -200,7 +200,7 @@ func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(stdout, "Usage: mirage check [--agent codex|claude|opencode|auto] [--json]")
-			fmt.Fprintln(stdout, "\nChecks the real MCP stdio handshake, capabilities, and a no-write proposal preview in a private scratch project.")
+			fmt.Fprintln(stdout, "\\nChecks the real MCP stdio handshake, capabilities, and a no-write proposal preview in a private scratch project.")
 			fmt.Fprintln(stdout, "Use --agent to also verify plugin registration in an installed coding-agent CLI.")
 			fmt.Fprintln(stdout, "Does not require Docker, Ollama, a model API key, or changes to your project.")
 			return nil
@@ -270,19 +270,13 @@ func writeIntegrationCheckReport(writer io.Writer, jsonOutput bool, report integ
 		return encoder.Encode(report)
 	}
 	fmt.Fprintln(writer, "MIRAGE INTEGRATION CHECK")
-	fmt.Fprintf(writer, "  MCP stdio handshake          %s
-", passFail(report.MCPStdioReady))
-	fmt.Fprintf(writer, "  Capabilities discovery       %s
-", passFail(report.CapabilitiesReady))
-	fmt.Fprintf(writer, "  Model-neutral proposal       %s
-", passFail(report.ProposalPreviewReady))
-	fmt.Fprintf(writer, "  Scratch project unchanged    %s
-", passFail(report.ScratchWorkspaceUnchanged))
+	fmt.Fprintf(writer, "  MCP stdio handshake          %s\n", passFail(report.MCPStdioReady))
+	fmt.Fprintf(writer, "  Capabilities discovery       %s\n", passFail(report.CapabilitiesReady))
+	fmt.Fprintf(writer, "  Model-neutral proposal       %s\n", passFail(report.ProposalPreviewReady))
+	fmt.Fprintf(writer, "  Scratch project unchanged    %s\n", passFail(report.ScratchWorkspaceUnchanged))
 	fmt.Fprintln(writer, "  Docker / Ollama              NOT REQUIRED")
 	if report.Error != "" {
-		fmt.Fprintf(writer, "
-  Error: %s
-", report.Error)
+		fmt.Fprintf(writer, "\n  Error: %s\n", report.Error)
 	}
 	if len(report.AgentRegistrations) == 0 {
 		fmt.Fprintln(writer, "  Agent plugin registration    NOT CHECKED")
@@ -296,8 +290,7 @@ func writeIntegrationCheckReport(writer io.Writer, jsonOutput bool, report integ
 		}
 	}
 	if report.MCPStdioReady && report.Error == "" {
-		fmt.Fprintln(writer, "
-FIRST PREVIEW")
+		fmt.Fprintln(writer, "\nFIRST PREVIEW")
 		fmt.Fprintln(writer, "  1. Restart the coding agent so it reloads its plugin configuration.")
 		fmt.Fprintln(writer, "  2. Open the project you want to work in.")
 		fmt.Fprintln(writer, "  3. Ask the agent:")
@@ -305,8 +298,7 @@ FIRST PREVIEW")
 		fmt.Fprintln(writer, "     through mirage_preview_proposal, show me the exact diff, and wait for my")
 		fmt.Fprintln(writer, "     approval. Do not use native write tools for this edit.")
 		fmt.Fprintln(writer, "  4. After approving, inspect the result with: git diff -- README.md")
-		fmt.Fprintln(writer, "
-SECURITY BOUNDARY")
+		fmt.Fprintln(writer, "\nSECURITY BOUNDARY")
 		fmt.Fprintln(writer, "  This cooperative plugin controls edits routed through Mirage. It does not")
 		fmt.Fprintln(writer, "  sandbox the agent or intercept its independent native write tools and shell.")
 	}
@@ -324,10 +316,8 @@ func checkIntegrationMCP(ctx context.Context, scratchParent string) (returnErr e
 	defer func() {
 		returnErr = errors.Join(returnErr, os.RemoveAll(root))
 	}()
-	const before = "Mirage preview check: before
-"
-	const after = "Mirage preview check: after
-"
+	const before = "Mirage preview check: before\n"
+	const after = "Mirage preview check: after\n"
 	target := filepath.Join(root, "check.txt")
 	if err := os.WriteFile(target, []byte(before), 0o600); err != nil {
 		return err
@@ -487,8 +477,7 @@ func checkAgentRegistrations(ctx context.Context, requested string) ([]agentRegi
 		return registrations, errors.New("no supported coding-agent CLI was found; install Codex, Claude Code, or OpenCode, or configure another MCP client manually")
 	}
 	if len(failures) > 0 {
-		return registrations, errors.New(strings.Join(failures, "
-"))
+		return registrations, errors.New(strings.Join(failures, "\n"))
 	}
 	return registrations, nil
 }
@@ -517,8 +506,7 @@ func parseAgentPluginRegistration(agent string, output []byte) (bool, string, er
 		}
 		return false, "", nil
 	case "opencode":
-		for _, line := range strings.Split(string(output), "
-") {
+		for _, line := range strings.Split(string(output), "\n") {
 			fields := strings.Fields(line)
 			if len(fields) >= 3 && fields[0] == "mirage" {
 				source := strings.Join(fields[2:], " ")
