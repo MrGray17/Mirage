@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"reflect"
 	"strings"
 	"sync"
@@ -548,5 +549,55 @@ func TestMCPPreviewOnlyRequiresWorkspace(t *testing.T) {
 	var output bytes.Buffer
 	if err := runMCP([]string{"--preview-only"}, &output, &output); err == nil {
 		t.Fatal("preview-only server started without explicit scope")
+	}
+}
+
+
+func TestMCPStdioProposalHelper(t *testing.T) {
+	if os.Getenv("MIRAGE_MCP_PROPOSAL_HELPER") != "1" {
+		return
+	}
+	workspace := os.Getenv("MIRAGE_MCP_PROPOSAL_WORKSPACE")
+	if workspace == "" {
+		fmt.Fprintln(os.Stderr, "missing proposal helper workspace")
+		os.Exit(1)
+	}
+	if err := runMCP([]string{"--workspace", workspace}, os.Stdout, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
+
+func TestMCPStdioProcessCanPreviewWithoutChangingProject(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows frontend needs an installed WSL backend for proposal execution")
+	}
+	workspace := t.TempDir()
+	const before = "before\n"
+	const after = "after\n"
+	if err := os.WriteFile(filepath.Join(workspace, "check.txt"), []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command(os.Args[0], "-test.run=^TestMCPStdioProposalHelper$")
+	command.Env = append(os.Environ(),
+		"MIRAGE_MCP_PROPOSAL_HELPER=1",
+		"MIRAGE_MCP_PROPOSAL_WORKSPACE="+workspace,
+	)
+	client := mcp.NewClient(&mcp.Implementation{Name: "mirage-stdio-proposal-test", Version: "1"}, nil)
+	session, err := client.Connect(context.Background(), &mcp.CommandTransport{Command: command}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkMCPPreview(context.Background(), session, workspace, before, after); err != nil {
+		_ = session.Close()
+		t.Fatal(err)
+	}
+	if err := session.Close(); err != nil {
+		t.Fatal(err)
+	}
+	actual, err := os.ReadFile(filepath.Join(workspace, "check.txt"))
+	if err != nil || string(actual) != before {
+		t.Fatalf("stdio preview changed project: %q %v", actual, err)
 	}
 }
