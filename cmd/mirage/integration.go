@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MrGray17/Mirage/internal/buildinfo"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -215,7 +216,7 @@ func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
 		return errors.New("--agent must be codex, claude, opencode, or auto")
 	}
 
-	report := integrationCheckReport{Schema: "mirage.integration-check/v1"}
+	report := integrationCheckReport{Schema: "mirage.integration-check/v1", Version: buildinfo.Version, Platform: runtime.GOOS + "/" + runtime.GOARCH}
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		return fmt.Errorf("locate user cache: %w", err)
@@ -250,6 +251,8 @@ func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
 
 type integrationCheckReport struct {
 	Schema                    string              `json:"schema"`
+	Version                   string              `json:"version"`
+	Platform                  string              `json:"platform"`
 	MCPStdioReady             bool                `json:"mcp_stdio_ready"`
 	CapabilitiesReady         bool                `json:"capabilities_ready"`
 	ProposalPreviewReady      bool                `json:"proposal_preview_ready"`
@@ -270,7 +273,7 @@ func writeIntegrationCheckReport(writer io.Writer, jsonOutput bool, report integ
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(report)
 	}
-	fmt.Fprintln(writer, "MIRAGE INTEGRATION CHECK")
+	fmt.Fprintf(writer, "MIRAGE INTEGRATION CHECK (%s · %s)\n", report.Version, report.Platform)
 	fmt.Fprintf(writer, "  MCP stdio handshake          %s\n", passFail(report.MCPStdioReady))
 	fmt.Fprintf(writer, "  Capabilities discovery       %s\n", passFail(report.CapabilitiesReady))
 	fmt.Fprintf(writer, "  Model-neutral proposal       %s\n", passFail(report.ProposalPreviewReady))
