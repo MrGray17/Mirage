@@ -54,11 +54,16 @@ shell commands remain outside that boundary.
 
 | Harness | Integration available | Current evidence | Compatibility status |
 |---|---|---|---|
-| Codex | Native plugin and installer | Plugin inventory check plus MCP stdio protocol tests; no automated live Codex tool invocation in CI | Registration-checkable; end-to-end not yet verified |
-| Claude Code | Native plugin and installer | Plugin inventory check plus MCP stdio protocol tests; no automated live Claude Code tool invocation in CI | Registration-checkable; end-to-end not yet verified |
-| OpenCode | Native plugin and installer | Plugin inventory check plus MCP stdio protocol tests; no automated live OpenCode tool invocation in CI | Registration-checkable; end-to-end not yet verified |
+| Codex | Native plugin and installer | Direct host MCP preview/approved apply and stale rejection; CLI 0.173.0-alpha.4.1 isolated plugin lifecycle; separate CLI apply attempt blocked by execution policy | Tested combinations only; a freshly restarted same-version native CLI apply remains unverified |
+| Claude Code | Native plugin and installer | 2.1.145 in interactive Ubuntu/WSL2; pinned beta plugin with deepseek-v4-pro: preview, scripted decline, user-approved exact apply and native plugin lifecycle | Native round trip verified on the recorded setup; clean Windows account remains provisional |
+| OpenCode | Native plugin and installer | 2.4.3 with pinned beta plugin and opencode/deepseek-v4.1-flash-free: preview, scripted decline, user-approved exact apply and native plugin lifecycle | Native round trip verified on the recorded setup; clean Windows account remains provisional |
 | Cursor | Manual MCP configuration | Configuration example only; no real Cursor client round trip | Experimental |
 | Other MCP clients | Manual stdio configuration | Protocol behavior is tested with the MCP SDK, not with every host client | Client compatibility unverified |
+
+These application tests used v1.5.0-beta.1 artifacts. v1.5.0 adds the tested
+OpenCode inventory/startup corrections and a dependency security update. The
+tagged release runs its own source gate; published-asset smoke results are
+recorded in its release notes. See [the audit](release-verification-audit.md).
 
 The enhanced `mirage check --agent` command inspects the installed CLI's plugin
 inventory. A successful result means **registered**, not **verified**. A client
@@ -78,11 +83,11 @@ which downloads Mirage and configures detected coding agents. To use native
 plugin commands after installing the Mirage executable:
 
 ```text
-Codex:      codex plugin marketplace add MrGray17/Mirage --ref v1.5.0-beta.1
+Codex:      codex plugin marketplace add MrGray17/Mirage --ref v1.5.0
             codex plugin add mirage@mirage-marketplace
 Claude Code: claude plugin marketplace add MrGray17/Mirage
              claude plugin install mirage@mirage-marketplace
-OpenCode 2: opencode plugin add 'github:MrGray17/Mirage#v1.5.0-beta.1::path:integrations/opencode-plugin'
+OpenCode 2: opencode plugin add 'github:MrGray17/Mirage#v1.5.0::path:integrations/opencode-plugin'
 ```
 
 Restart the app and ask it to use Mirage to edit one existing file. In Claude
@@ -92,7 +97,7 @@ OpenCode plugin registers that server through its MCP transform. None of the
 plugins bundles the Mirage executable or chooses a model for the user.
 
 Other shell-capable coding agents can install the portable skill with
-`npx skills add MrGray17/Mirage@v1.5.0-beta.1 --skill mirage -g` after installing Mirage. It
+`npx skills add MrGray17/Mirage@v1.5.0 --skill mirage -g` after installing Mirage. It
 uses the JSON CLI when the harness has no Mirage MCP connection.
 
 ## Connect another harness
