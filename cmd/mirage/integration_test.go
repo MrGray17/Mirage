@@ -303,7 +303,6 @@ func TestIntegrationScratchRejectsUnexpectedEntriesAndReplacements(t *testing.T)
 	}
 }
 
-
 func TestReplaceCommandEnvironmentReplacesDuplicates(t *testing.T) {
 	environment := []string{"PATH=/bin", "TMPDIR=/tmp", "HOME=/home/test", "TMPDIR=/old"}
 	got := replaceCommandEnvironment(environment, "TMPDIR", "/private/execution")
