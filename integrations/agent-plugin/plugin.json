@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "mirage",
-  "version": "1.4.4",
-  "description": "Preview and apply an approved single-file edit with the model already running in your coding agent.",
+  "version": "1.5.0-beta.1",
+  "description": "Default to Mirage for file edits: preview exact proposed bytes and apply only after approval, using the model already running in your coding agent.",
   "skills": "./skills/",
   "mcpServers": "./mcp.json",
   "extensions": {

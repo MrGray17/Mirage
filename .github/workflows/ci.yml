@@ -69,11 +69,35 @@ jobs:
           installed="$install_home/.local/bin/mirage"
           expected_commit="$(git rev-parse HEAD)"
           metadata="$("$installed" version --json)"
-          grep -Fq '"version":"1.4.4-dev"' <<< "$metadata"
+          grep -Fq '"version":"1.5.0-beta.1-dev"' <<< "$metadata"
           grep -Fq "\"commit\":\"$expected_commit\"" <<< "$metadata"
           grep -Fq '"bridge_protocol":1' <<< "$metadata"
           grep -Fq '"platform":"linux"' <<< "$metadata"
           test "$(stat -c '%a' "$installed")" = "755"
+
+          # Exercise the actual installed executable, not only Go test helpers.
+          # Deliberately nest the cache within the inherited temporary root.
+          check_started_ns="$(date +%s%N)"
+          HOME="$install_home" XDG_CACHE_HOME="$install_home/.cache" TMPDIR="$(dirname "$install_home")" "$installed" check --json > "$wrapper_dir/check.json"
+          check_finished_ns="$(date +%s%N)"
+          check_elapsed_ms="$(((check_finished_ns - check_started_ns) / 1000000))"
+          if (( check_elapsed_ms > 15000 )); then
+            echo "Installed MCP first-run check exceeded 15 seconds: $check_elapsed_ms ms" >&2
+            exit 1
+          fi
+          echo "Installed MCP first-run check completed in " "$check_elapsed_ms" "ms."
+          python3 - "$wrapper_dir/check.json" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as report_file:
+              report = json.load(report_file)
+          assert report["schema"] == "mirage.integration-check/v1", report
+          for field in ("mcp_stdio_ready", "capabilities_ready", "proposal_preview_ready", "scratch_workspace_unchanged"):
+              assert report[field] is True, report
+          assert not report.get("error"), report
+          PY
+          test -z "$(find "$install_home" -type d -name 'mirage-check-*' -print -quit)"
 
           cat > "$wrapper_dir/go" <<'FAKE_GO'
           #!/usr/bin/env bash

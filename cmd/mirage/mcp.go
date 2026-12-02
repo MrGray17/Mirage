@@ -59,6 +59,11 @@ type mcpProposalInput struct {
 	Approved     bool   `json:"approved,omitempty" jsonschema:"true only after user approval of the exact diff"`
 }
 
+type mcpBatchInput struct {
+	Workspace string        `json:"workspace,omitempty" jsonschema:"project directory; omit for a configured fixed workspace"`
+	Changes   []batchChange `json:"changes" jsonschema:"one to sixteen exact file effects; preview only"`
+}
+
 type mcpVerifyOutput struct {
 	Valid    bool   `json:"valid"`
 	Evidence string `json:"evidence"`
@@ -115,9 +120,9 @@ func newScopedMirageMCPServer(runner mcpContextCommandRunner, proposalRunner mcp
 }
 
 func newMirageMCPServerForMode(runner mcpContextCommandRunner, proposalRunner mcpProposalRunner, fixedWorkspace string, previewOnly bool) *mcp.Server {
-	instructions := "Call mirage_capabilities to discover the transaction limits and configured workspace. Use mirage_preview_proposal and mirage_apply_proposal for model-neutral edits. Show the resolved workspace, any backend workspace and escaped diff; obtain explicit approval of the exact change and repeat the exact content and hashes. For a fixed workspace omit workspace or repeat the exact fixed_workspace selector. Never pass backend_workspace as an argument. The optional local Qwen tools are separate."
+	instructions := "Call mirage_capabilities first. For one existing-file edit, use mirage_preview_proposal, read the resolved workspace and any backend workspace, show the exact escaped diff, and wait for explicit approval of that exact change before calling mirage_apply_proposal with the same file, content and hashes and approved=true. For multiple files, creation or deletion, use mirage_preview_batch and provide the exact changes JSON to a trusted operator for separate review; no batch apply MCP tool exists. Do not run operator approval or execution commands yourself, emulate batch apply with repeated single-file applies, or bypass preview through native writes or shell. This cooperative integration controls only effects routed through Mirage; it does not sandbox the agent. For fixed workspace omit workspace or repeat the exact fixed_workspace selector; never pass backend_workspace as an argument. The optional local Qwen tools are separate."
 	if previewOnly {
-		instructions = "This server supports only model-neutral preview. Omit workspace, show the exact diff and resolved project to the operator, and provide the proposed file and complete content as a JSON request for the operator to review in a separate terminal. Do not run the operator review command yourself or use other write tools to bypass this configuration."
+		instructions = "This server is preview-only. Use mirage_capabilities, then mirage_preview_proposal for one existing-file edit or mirage_preview_batch for multiple files, creation or deletion. Show the resolved project and exact escaped diff; provide the complete proposed JSON request to the operator for separate trusted terminal review. Omit workspace or use the exact fixed_workspace selector; never pass backend_workspace as an argument. Stop there. Do not run operator commands, invoke apply, or bypass this configuration through native writes or shell. This integration does not sandbox the agent."
 	}
 	server := mcp.NewServer(
 		&mcp.Implementation{Name: "mirage", Version: buildinfo.Version},
@@ -143,6 +148,18 @@ func newMirageMCPServerForMode(runner mcpContextCommandRunner, proposalRunner mc
 	}
 	mcp.AddTool(server, &mcp.Tool{Name: "mirage_preview_proposal", Title: "Preview a model-neutral file proposal", Description: "Preview exact complete file text supplied by this harness's current model. No local model or project mutation.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: false, OpenWorldHint: &closed}}, func(ctx context.Context, _ *mcp.CallToolRequest, input mcpProposalInput) (*mcp.CallToolResult, proposalResult, error) {
 		result, err := proposalCall(ctx, input, "preview")
+		return nil, result, err
+	})
+	mcp.AddTool(server, &mcp.Tool{Name: "mirage_preview_batch", Title: "Preview a multi-file plan", Description: "Read-only plan for create, modify and delete effects. Batch execution is operator-only via the separate Linux review-batch command, never through MCP.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closed}}, func(ctx context.Context, _ *mcp.CallToolRequest, input mcpBatchInput) (*mcp.CallToolResult, batchPreview, error) {
+		selected, err := selectMCPWorkspace(fixedWorkspace, input.Workspace)
+		if err != nil {
+			return nil, batchPreview{}, err
+		}
+		result, err := callBatchPreviewRunner(ctx, proposalRunner, selected, batchRequest{Changes: input.Changes})
+		if err == nil && fixedWorkspace != "" && result.Workspace != fixedWorkspace {
+			result.BackendWorkspace = result.Workspace
+			result.Workspace = fixedWorkspace
+		}
 		return nil, result, err
 	})
 	if previewOnly {
@@ -318,6 +335,43 @@ func callProposalRunner(ctx context.Context, runner mcpProposalRunner, workspace
 	return result, nil
 }
 
+func callBatchPreviewRunner(ctx context.Context, runner mcpProposalRunner, workspace string, request batchRequest) (batchPreview, error) {
+	if err := ctx.Err(); err != nil {
+		return batchPreview{}, err
+	}
+	data, err := json.Marshal(request)
+	if err != nil {
+		return batchPreview{}, err
+	}
+	args := []string{"preview-batch"}
+	if workspace != "" {
+		args = append(args, "--workspace", workspace)
+	}
+	var stdout, stderr mcpLimitedBuffer
+	if err := runner(ctx, args, bytes.NewReader(data), &stdout, &stderr); err != nil {
+		return batchPreview{}, commandToolError("Mirage batch preview failed", err, stderr.Bytes())
+	}
+	if stdout.truncated || stderr.truncated {
+		return batchPreview{}, errMCPOutputOverflow
+	}
+	var result batchPreview
+	decoder := json.NewDecoder(bytes.NewReader(stdout.Bytes()))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&result); err != nil {
+		return batchPreview{}, err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return batchPreview{}, errors.New("trailing batch preview result")
+	}
+	if result.Schema != "mirage.batch-preview/v1" || result.Outcome != "PREVIEW" || result.ApplyAvailable ||
+		result.Workspace == "" || !validSHA256Digest(result.Baseline) || !validSHA256Digest(result.PlanHash) ||
+		len(result.Effects) != len(request.Changes) || len(result.Effects) == 0 || len(result.Effects) > maxBatchFiles {
+		return batchPreview{}, errors.New("invalid batch preview result")
+	}
+	return result, nil
+}
+
 func executeMCPCommandContext(ctx context.Context, runner mcpContextCommandRunner, args []string) ([]byte, []byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
@@ -432,6 +486,8 @@ type integrationCapabilities struct {
 	Version                   string   `json:"version"`
 	Mode                      string   `json:"mode"`
 	MCPApplyAvailable         bool     `json:"mcp_apply_available"`
+	BatchPreviewMaxFiles      int      `json:"batch_preview_max_files"`
+	BatchApplyAvailable       bool     `json:"batch_apply_available"`
 	Workspace                 string   `json:"fixed_workspace,omitempty"`
 	WorkspaceScope            string   `json:"workspace_scope"`
 	ProposalOperations        []string `json:"proposal_operations"`
@@ -461,16 +517,17 @@ func integrationCapabilitiesForMode(fixedWorkspace string, previewOnly bool) int
 		mode, approval = "preview-only", "separate-operator-review"
 	}
 	return integrationCapabilities{
-		Schema:             "mirage.integration-capabilities/v1",
-		Version:            buildinfo.Version,
-		Mode:               mode,
-		MCPApplyAvailable:  !previewOnly,
-		Workspace:          fixedWorkspace,
-		WorkspaceScope:     scope,
-		ProposalOperations: []string{"modify-existing-regular-file"},
-		MaxFiles:           1,
-		MaxContentBytes:    maxMCPProposalBytes,
-		MaxReviewBytes:     maxProposalReviewBytes,
-		ApprovalModel:      approval,
+		Schema:               "mirage.integration-capabilities/v1",
+		Version:              buildinfo.Version,
+		Mode:                 mode,
+		MCPApplyAvailable:    !previewOnly,
+		BatchPreviewMaxFiles: maxBatchFiles,
+		Workspace:            fixedWorkspace,
+		WorkspaceScope:       scope,
+		ProposalOperations:   []string{"modify-existing-regular-file"},
+		MaxFiles:             1,
+		MaxContentBytes:      maxMCPProposalBytes,
+		MaxReviewBytes:       maxProposalReviewBytes,
+		ApprovalModel:        approval,
 	}
 }

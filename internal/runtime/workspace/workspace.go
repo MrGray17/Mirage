@@ -400,3 +400,39 @@ func pathContains(base, target string) bool {
 	}
 	return relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)))
 }
+
+// SnapshotForProposal captures the same bounded, safe real baseline used by
+// the runtime without creating a disposable workspace or mutating the source.
+func SnapshotForProposal(root string) (string, *tree.Snapshot, error) {
+	real, err := resolveSource(root)
+	if err != nil {
+		return "", nil, err
+	}
+	snapshot, err := tree.Scan(real, tree.ScanOptions{Exclude: excludedSourceResource})
+	if err != nil {
+		return "", nil, err
+	}
+	if resource := reservedCommitArtifact(snapshot); resource != "" {
+		return "", nil, fmt.Errorf("%w: unresolved commit staging artifact %q", ErrUnsafeSource, resource)
+	}
+	if err := tree.ValidateBaseline(snapshot); err != nil {
+		return "", nil, err
+	}
+	return real, snapshot, nil
+}
+
+// ProposalPathAllowed rejects excluded source paths, including descendants of
+// excluded directories, and names reserved for the trusted runtime.
+func ProposalPathAllowed(relative string) bool {
+	if relative == "" || relative == "." || path.Clean(relative) != relative || path.IsAbs(relative) || strings.Contains(relative, "\\") || relative == ".." || strings.HasPrefix(relative, "../") {
+		return false
+	}
+	parts := strings.Split(relative, "/")
+	for index, part := range parts {
+		if strings.HasPrefix(strings.ToLower(part), CommitStagingPrefix) ||
+			excludedSourceResource("/workspace/"+strings.ToLower(strings.Join(parts[:index+1], "/")), tree.KindFile) {
+			return false
+		}
+	}
+	return true
+}

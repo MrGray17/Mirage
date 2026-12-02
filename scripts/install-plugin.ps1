@@ -2,7 +2,7 @@
 param(
     [ValidateSet('all', 'codex', 'claude', 'opencode', 'none')]
     [string]$Only = 'all',
-    [string]$Version = '1.4.4',
+    [string]$Version = '1.5.0-beta.1',
     [string]$Distribution = ''
 )
 
@@ -173,13 +173,6 @@ try {
     if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
-$helpText = (& $frontend help) -join "`n"
-if ($LASTEXITCODE -ne 0) { throw 'Could not read installed Mirage help.' }
-if ($helpText.Contains('  mirage check')) {
-    & $frontend check
-    if ($LASTEXITCODE -ne 0) { throw 'Mirage is installed, but its preview check failed. See the agent integration guide.' }
-}
-
 function Install-MiragePlugin {
     param([string]$Harness)
     if (-not (Get-Command $Harness -ErrorAction SilentlyContinue)) {
@@ -245,9 +238,9 @@ function Install-MiragePlugin {
     Write-Host "Configured Mirage for $Harness. Restart the app to load it."
 }
 
+$found = 0
 if ($Only -eq 'all') {
     $failures = @()
-    $found = 0
     foreach ($harness in @('codex', 'claude', 'opencode')) {
         if (-not (Get-Command $harness -ErrorAction SilentlyContinue)) { continue }
         $found++
@@ -262,6 +255,27 @@ if ($Only -eq 'all') {
     if ($failures.Count -gt 0) { throw "Mirage is installed, but registration failed for: $($failures -join ', '). Rerun with -Only and the affected agent name." }
 } elseif ($Only -ne 'none') {
     Install-MiragePlugin -Harness $Only
+}
+
+# Newer builds also verify the installed agent's plugin registration. Older
+# pinned release binaries retain the original scratch-preview check.
+$helpText = (& $frontend help) -join "`n"
+if ($LASTEXITCODE -ne 0) { throw 'Could not read installed Mirage help.' }
+if ($helpText.Contains('  mirage check')) {
+    $checkHelp = (& $frontend check --help) -join "`n"
+    $checkArgs = @()
+    if ($LASTEXITCODE -eq 0 -and $checkHelp.Contains('--agent')) {
+        if ($Only -eq 'all' -and $found -gt 0) {
+            $checkArgs = @('--agent', 'auto')
+        } elseif ($Only -notin @('all', 'none')) {
+            $checkArgs = @('--agent', $Only)
+        }
+    }
+    if ($checkArgs.Count -gt 0 -and $checkHelp.Contains('--plugin-version')) {
+        $checkArgs += @('--plugin-version', $Version)
+    }
+    & $frontend check @checkArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Mirage integration check failed. See the agent integration guide.' }
 }
 Write-Host 'Next: restart your agent and ask it to use Mirage to preview an edit.'
 Write-Host 'Help: https://github.com/MrGray17/Mirage/blob/main/docs/agent-harnesses.md'

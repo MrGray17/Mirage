@@ -11,10 +11,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MrGray17/Mirage/internal/cliapi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -33,7 +35,7 @@ func TestMCPStdioProcessHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Tools) != 7 || result.Tools[0].Name != "mirage_apply_proposal" || result.Tools[1].Name != "mirage_capabilities" || result.Tools[2].Name != "mirage_doctor" || result.Tools[3].Name != "mirage_edit_file" || result.Tools[4].Name != "mirage_preview_edit" || result.Tools[5].Name != "mirage_preview_proposal" || result.Tools[6].Name != "mirage_verify_receipt" {
+	if len(result.Tools) != 8 || result.Tools[0].Name != "mirage_apply_proposal" || result.Tools[1].Name != "mirage_capabilities" || result.Tools[2].Name != "mirage_doctor" || result.Tools[3].Name != "mirage_edit_file" || result.Tools[4].Name != "mirage_preview_batch" || result.Tools[5].Name != "mirage_preview_edit" || result.Tools[6].Name != "mirage_preview_proposal" || result.Tools[7].Name != "mirage_verify_receipt" {
 		t.Fatalf("stdio tools = %#v", result.Tools)
 	}
 }
@@ -108,7 +110,7 @@ func TestMCPClientDiscoversNarrowAnnotatedTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantNames := []string{"mirage_apply_proposal", "mirage_capabilities", "mirage_doctor", "mirage_edit_file", "mirage_preview_edit", "mirage_preview_proposal", "mirage_verify_receipt"}
+	wantNames := []string{"mirage_apply_proposal", "mirage_capabilities", "mirage_doctor", "mirage_edit_file", "mirage_preview_batch", "mirage_preview_edit", "mirage_preview_proposal", "mirage_verify_receipt"}
 	gotNames := make([]string, 0, len(result.Tools))
 	for _, tool := range result.Tools {
 		gotNames = append(gotNames, tool.Name)
@@ -515,7 +517,7 @@ func TestMCPPreviewOnlyExposesNoApplyOrLocalEditTools(t *testing.T) {
 	for _, tool := range tools.Tools {
 		names = append(names, tool.Name)
 	}
-	if !reflect.DeepEqual(names, []string{"mirage_capabilities", "mirage_preview_proposal"}) {
+	if !reflect.DeepEqual(names, []string{"mirage_capabilities", "mirage_preview_batch", "mirage_preview_proposal"}) {
 		t.Fatalf("preview-only tools = %v", names)
 	}
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "mirage_capabilities", Arguments: map[string]any{}})
@@ -548,5 +550,121 @@ func TestMCPPreviewOnlyRequiresWorkspace(t *testing.T) {
 	var output bytes.Buffer
 	if err := runMCP([]string{"--preview-only"}, &output, &output); err == nil {
 		t.Fatal("preview-only server started without explicit scope")
+	}
+}
+
+func TestMCPStdioProposalHelper(t *testing.T) {
+	if os.Getenv("MIRAGE_MCP_PROPOSAL_HELPER") != "1" {
+		return
+	}
+	workspace := os.Getenv("MIRAGE_MCP_PROPOSAL_WORKSPACE")
+	if workspace == "" {
+		fmt.Fprintln(os.Stderr, "missing proposal helper workspace")
+		os.Exit(1)
+	}
+	if err := runMCP([]string{"--workspace", workspace}, os.Stdout, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
+
+func TestMCPStdioProcessPreviewAndApprovedApply(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows frontend needs an installed WSL backend for proposal execution")
+	}
+	parent := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	// Reproduce a cache/workspace nested inside the inherited temporary root.
+	t.Setenv("TMPDIR", parent)
+	workspace, executionTemp, err := prepareIntegrationCheckDirectories(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const before = "before\n"
+	const after = "after\n"
+	if err := os.WriteFile(filepath.Join(workspace, "check.txt"), []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMCPStdioProposalHelper$")
+	command.Env = append(os.Environ(),
+		"MIRAGE_MCP_PROPOSAL_HELPER=1",
+		"MIRAGE_MCP_PROPOSAL_WORKSPACE="+workspace,
+	)
+	configureIntegrationCheckEnvironment(command, executionTemp)
+	client := mcp.NewClient(&mcp.Implementation{Name: "mirage-stdio-proposal-test", Version: "1"}, nil)
+	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: command}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	if err := checkMCPPreview(ctx, session, workspace, before, after); err != nil {
+		_ = session.Close()
+		t.Fatal(err)
+	}
+	// Exercise a separate mutating acceptance path only in this disposable test.
+	preview, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "mirage_preview_proposal", Arguments: map[string]any{"file": "check.txt", "content": after}})
+	if err != nil || preview == nil || preview.IsError {
+		t.Fatalf("preview: %v %v", preview, err)
+	}
+	encoded, err := json.Marshal(preview.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var proposal proposalResult
+	if err := json.Unmarshal(encoded, &proposal); err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{
+		"file": "check.txt", "content": after, "approved": false,
+		"before_sha256": proposal.Preview.BeforeSHA256, "after_sha256": proposal.Preview.AfterSHA256, "plan_hash": proposal.Preview.PlanHash,
+	}
+	for _, rejected := range []string{"unapproved", "changed-content"} {
+		if rejected == "changed-content" {
+			args["approved"], args["content"] = true, "different"
+		}
+		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: args})
+		if err != nil || result == nil || !result.IsError {
+			t.Fatalf("%s apply was not rejected: %v %v", rejected, result, err)
+		}
+		if _, err := inspectIntegrationScratch(workspace, before); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args["approved"], args["content"] = true, after
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: args})
+	if err != nil || result == nil || result.IsError {
+		t.Fatalf("approved apply: %v %v", result, err)
+	}
+	encoded, err = json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var applied proposalResult
+	if err := json.Unmarshal(encoded, &applied); err != nil || applied.Outcome != "COMMITTED" || applied.Preview.PlanHash != proposal.Preview.PlanHash {
+		t.Fatalf("unexpected apply result: %+v %v", applied, err)
+	}
+	if _, err := inspectIntegrationScratch(workspace, after); err != nil {
+		t.Fatal(err)
+	}
+	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "mirage_apply_proposal", Arguments: args})
+	if err != nil || result == nil || !result.IsError {
+		t.Fatalf("stale preview replay accepted: %v %v", result, err)
+	}
+	if err := session.Close(); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(executionTemp)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("disposable execution directory not cleaned: %v %v", entries, err)
+	}
+	if os.Getenv("TMPDIR") != parent {
+		t.Fatal("check changed the parent process environment")
+	}
+	actual, err := os.ReadFile(filepath.Join(workspace, "check.txt"))
+	if err != nil || string(actual) != after {
+		t.Fatalf("stdio approved apply produced unexpected bytes: %q %v", actual, err)
 	}
 }

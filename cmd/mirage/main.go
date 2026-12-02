@@ -66,6 +66,18 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runMCP(args[1:], stdout, stderr)
 	case "propose":
 		return runProposal(args[1:], os.Stdin, stdout)
+	case "preview-batch":
+		return runBatchPreview(context.Background(), args[1:], os.Stdin, stdout)
+	case "review-batch":
+		return runReviewBatch(args[1:], stdout, stderr)
+	case "inspect-batch":
+		return runInspectBatch(args[1:], stdout, stderr)
+	case "resolve-batch":
+		return runResolveBatch(args[1:], stdout, stderr)
+	case "authorize-batch":
+		return runAuthorizeBatch(args[1:], stdout, stderr)
+	case "apply-authorized-batch":
+		return runApplyAuthorizedBatch(args[1:], stdout, stderr)
 	case "review-proposal":
 		return runReviewProposal(args[1:], stdout, stderr)
 	case "integration-config":

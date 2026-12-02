@@ -13,11 +13,17 @@ func runEntrypointWithStdin(args []string, stdin io.Reader, stdout, stderr io.Wr
 	if len(args) > 0 && args[0] == "propose" {
 		return runProposal(args[1:], stdin, stdout)
 	}
+	if len(args) > 0 && args[0] == "preview-batch" {
+		return runBatchPreview(context.Background(), args[1:], stdin, stdout)
+	}
 	return run(args, stdout, stderr)
 }
 func runMCPProposalContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if len(args) > 0 && args[0] == "preview-batch" {
+		return runBatchPreview(ctx, args[1:], stdin, stdout)
 	}
 	if len(args) == 0 || args[0] != "propose" {
 		return errors.New("invalid proposal command")

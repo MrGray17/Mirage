@@ -68,12 +68,12 @@ func runEntrypointWithStdin(args []string, stdin io.Reader, stdout, stderr io.Wr
 		}
 		return invokeWSL(config, append([]string{"edit"}, backendArgs...), stdin, stdout, stderr)
 	}
-	if len(args) > 0 && args[0] == "propose" {
+	if len(args) > 0 && (args[0] == "propose" || args[0] == "preview-batch") {
 		backendArgs, err := prepareWindowsProposalArguments(config, args[1:])
 		if err != nil {
 			return err
 		}
-		return invokeWSL(config, append([]string{"propose"}, backendArgs...), stdin, stdout, stderr)
+		return invokeWSL(config, append([]string{args[0]}, backendArgs...), stdin, stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "lab" {
 		backendArgs, err := prepareWindowsLabArguments(config, args[1:])
@@ -146,7 +146,7 @@ func requiresLinuxBackend(args []string) bool {
 	switch args[0] {
 	case "run", "demo", "doctor", "setup", "recover", "journal", "lab":
 		return true
-	case "propose":
+	case "propose", "preview-batch":
 		return len(args) < 2 || (args[1] != "--help" && args[1] != "-h")
 	case "edit":
 		// Help is local and must remain available even before WSL is configured.

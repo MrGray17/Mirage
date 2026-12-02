@@ -83,3 +83,35 @@ host-only `MIRAGE_GITHUB_TOKEN`. The repository must be dedicated to testing,
 have `main` checked out at the exact remote base, and contain `README.md`.
 
 A live provider-backed coding-agent run is a separate acceptance item because it uses an external service and may incur cost. Run only with a dedicated low-limit test credential and a throwaway workspace after the no-credential runtime gate passes. The gate itself requires no model-provider API key and makes no GitHub writes.
+
+
+## First-run and real-client acceptance
+
+Before publishing a release that includes the enhanced first-run experience:
+
+1. Update the pinned release version in both one-command installers, README
+   commands, plugin marketplace examples, OpenCode source references, and portable-skill version pins. Do
+   not publish a README that advertises development-only behavior while its
+   installer still downloads an older binary.
+2. Test the exact public installer command from a clean Linux account and a
+   clean Windows + WSL2 account. Verify checksum validation, persistent PATH,
+   plugin registration, restart instructions, and clean uninstall/reinstall.
+3. Run `mirage check --json` on the installed release. Require a real MCP
+   stdio handshake, tool discovery, capabilities, a no-write preview, and
+   scratch cleanup. Record version, platform, and elapsed time.
+4. For every client claimed as Verified, test the actual client application
+   with a pinned version: install the native plugin, restart the app, confirm
+   Mirage tools appear, request a preview, inspect the exact diff, approve it,
+   apply the exact reviewed content, and verify the resulting bytes in a
+   disposable repository. CLI plugin inventory alone is only a registration
+   check, not end-to-end compatibility.
+5. Repeat the negative path: decline the preview and verify that the project
+   remains unchanged. Confirm that native agent write tools are not described
+   as intercepted by the cooperative plugin.
+6. Run the supported enforced-runtime acceptance separately. Confirm that
+   bounded autonomous work is constrained by its contract and that unauthorized
+   effects are rejected before they reach the real project. Do not use the
+   cooperative plugin as evidence for this guarantee.
+7. Publish the tested OS/client versions, first-preview timings, install
+   failures, skipped tests, security-gate results, and known limitations. Do
+   not add silent telemetry to improve these measurements.
