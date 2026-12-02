@@ -53,12 +53,43 @@ def witness(message):
         raise RuntimeError("operator did not witness required behavior")
 
 
+def create_workspace(parent):
+    # The actual client inherits its own environment. Keep its project outside
+    # the system temp root rather than relying on harness-only TMPDIR changes.
+    parent = parent.expanduser().resolve()
+    temporary = Path(tempfile.gettempdir()).resolve()
+    if parent == temporary or temporary in parent.parents or parent in temporary.parents:
+        raise RuntimeError("acceptance parent overlaps the system temporary root; choose --workspace-parent outside it")
+    parent.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="mirage-client-acceptance-", dir=parent)).resolve()
+    workspace = root / "project"
+    workspace.mkdir(mode=0o700)
+    (workspace / "README.md").write_bytes(BEFORE)
+    (workspace / "untouched.txt").write_bytes(UNTOUCHED)
+    return root, workspace
+
+
+def preflight_workspace(binary, workspace):
+    result = subprocess.run(
+        [binary, "propose", "--workspace", str(workspace)],
+        input=json.dumps({"mode": "preview", "file": "README.md", "content": AFTER.decode()}),
+        capture_output=True, text=True, timeout=60, check=False)
+    if result.returncode != 0:
+        raise RuntimeError("actual acceptance workspace preview failed; inspect local diagnostics separately")
+    preview = json.loads(result.stdout)
+    if preview.get("outcome") != "PREVIEW" or not check_files(workspace, BEFORE):
+        raise RuntimeError("acceptance workspace preview failed or changed files")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agent", required=True, choices=("codex", "claude", "opencode"))
     parser.add_argument("--client-version", required=True,
                         help="exact version observed in the actual client")
     parser.add_argument("--plugin-version", required=True)
+    parser.add_argument("--workspace-parent", type=Path,
+                        default=Path.home() / ".local" / "share" / "mirage" / "acceptance",
+                        help="fixture parent outside the execution temp root; must be accessible to the real client")
     args = parser.parse_args()
     for version in (args.client_version, args.plugin_version):
         if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,79}", version):
@@ -66,11 +97,7 @@ def main():
     binary = shutil.which("mirage")
     if not binary:
         parser.error("install Mirage and ensure mirage is on PATH")
-    root = Path(tempfile.mkdtemp(prefix="mirage-client-acceptance-")).resolve()
-    workspace = root / "project"
-    workspace.mkdir()
-    (workspace / "README.md").write_bytes(BEFORE)
-    (workspace / "untouched.txt").write_bytes(UNTOUCHED)
+    root, workspace = create_workspace(args.workspace_parent)
     report = {
         "schema": "mirage.manual-client-acceptance/v1",
         "agent": args.agent, "client_version_operator_reported": args.client_version,
@@ -95,6 +122,8 @@ def main():
                    and item.get("version") == args.plugin_version for item in entries):
             raise RuntimeError("requested plugin registration not verified")
         steps["registration"] = True
+        preflight_workspace(binary, workspace)
+        steps["actual_workspace_preview"] = True
         print(f"Open this disposable folder in the actual restarted {args.agent} client:\n{workspace}",
               file=sys.stderr)
         witness("Confirm the client discovered mirage_preview_proposal and mirage_apply_proposal.")

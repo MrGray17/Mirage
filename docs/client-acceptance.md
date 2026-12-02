@@ -19,6 +19,10 @@ On Windows use the native Python interpreter with the native Mirage frontend
 on PATH (or use the Linux interpreter for a Linux agent inside WSL).
 Substitute claude or opencode when testing those clients. Versions must be
 actual observed versions. Python is needed only for this test harness.
+Fixtures are created under `~/.local/share/mirage/acceptance`, outside the system
+temporary root. Use `--workspace-parent DIR` to choose another client-accessible
+location. The harness rejects temporary-root overlap and runs a real no-write
+proposal against the actual fixture before asking you to open the client.
 The harness creates synthetic files, checks registration, asks you to witness
 real tool discovery and the preview/decline/fresh-preview/apply sequence, and
 checks the complete expected file set and bytes after each step. A real agent
