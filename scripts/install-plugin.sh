@@ -73,7 +73,7 @@ stage=""
 
 export PATH="$install_dir:$PATH"
 add_path_to_shell_profiles() {
-  local shell_name
+  local shell_name shell_path destination
   local line='case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac'
   local profiles=".profile"
   shell_path="$(printenv SHELL 2>/dev/null || true)"

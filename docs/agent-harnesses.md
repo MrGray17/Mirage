@@ -39,10 +39,10 @@ or a second model.
    already-running GUI process has reloaded the plugin.
 4. Restart the agent, open a Git repository, and ask:
 
-   > Use Mirage for this edit. Read README.md, propose one small useful improvement through mirage_preview_proposal, show me the exact diff, and wait for my approval. Do not use native write tools for this edit.
+   > Use Mirage for this edit. Pick one small existing text file in this repository, propose one useful improvement through mirage_preview_proposal, show me the exact diff, and wait for my approval. Do not use native write tools for this edit.
 
 5. Review the exact diff. Approve only if it is correct. Then inspect the
-   resulting project with git diff -- README.md.
+   resulting project with git diff -- <file>.
 
 A successful local check proves the installed Mirage binary can speak MCP and
 perform a no-write preview. It does not prove a particular agent client loaded
