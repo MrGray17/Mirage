@@ -545,19 +545,7 @@ func checkAgentRegistrations(ctx context.Context, requested, expectedVersion str
 		default:
 			return registrations, fmt.Errorf("unsupported coding-agent CLI %q", name)
 		}
-		command := newAgentCLICommand(ctx, executable, args...)
-		var output, diagnostic mcpLimitedBuffer
-		command.Stdout, command.Stderr = &output, &diagnostic
-		command.WaitDelay = 2 * time.Second
-		if err := command.Run(); err != nil {
-			failures = append(failures, fmt.Sprintf("could not inspect %s plugin registration: %v; run the agent's plugin list command locally for details", name, err))
-			continue
-		}
-		if output.truncated || diagnostic.truncated {
-			failures = append(failures, fmt.Sprintf("%s plugin inventory exceeded the diagnostic output limit", name))
-			continue
-		}
-		registered, version, err := parseAgentPluginRegistration(name, output.Bytes())
+		registered, version, err := inspectAgentRegistration(ctx, name, executable, args)
 		if err != nil {
 			failures = append(failures, err.Error())
 			continue
@@ -576,6 +564,32 @@ func checkAgentRegistrations(ctx context.Context, requested, expectedVersion str
 		return registrations, errors.New(strings.Join(failures, "\n"))
 	}
 	return registrations, nil
+}
+
+func inspectAgentRegistration(ctx context.Context, name, executable string, args []string) (bool, string, error) {
+	for attempt := 0; ; attempt++ {
+		command := newAgentCLICommand(ctx, executable, args...)
+		var output, diagnostic mcpLimitedBuffer
+		command.Stdout, command.Stderr = &output, &diagnostic
+		command.WaitDelay = 2 * time.Second
+		if err := command.Run(); err != nil {
+			return false, "", fmt.Errorf("could not inspect %s plugin registration: %v; run the agent's plugin list command locally for details", name, err)
+		}
+		if output.truncated || diagnostic.truncated {
+			return false, "", fmt.Errorf("%s plugin inventory exceeded the diagnostic output limit", name)
+		}
+		registered, version, err := parseAgentPluginRegistration(name, output.Bytes())
+		if err != nil || registered || name != "opencode" || attempt >= 5 {
+			return registered, version, err
+		}
+		// OpenCode's server can answer before its plugin inventory is loaded.
+		// Retry read-only discovery only; mutations are never retried here.
+		select {
+		case <-ctx.Done():
+			return false, "", ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // Inventory is a CLI-reported configuration check, not proof of loaded tools.
