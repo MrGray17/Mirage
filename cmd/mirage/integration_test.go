@@ -302,3 +302,24 @@ func TestIntegrationScratchRejectsUnexpectedEntriesAndReplacements(t *testing.T)
 		})
 	}
 }
+
+
+func TestReplaceCommandEnvironmentReplacesDuplicates(t *testing.T) {
+	environment := []string{"PATH=/bin", "TMPDIR=/tmp", "HOME=/home/test", "TMPDIR=/old"}
+	got := replaceCommandEnvironment(environment, "TMPDIR", "/private/execution")
+	values := 0
+	for _, entry := range got {
+		if strings.HasPrefix(entry, "TMPDIR=") {
+			values++
+			if entry != "TMPDIR=/private/execution" {
+				t.Fatalf("unexpected TMPDIR entry %q", entry)
+			}
+		}
+	}
+	if values != 1 {
+		t.Fatalf("got %d TMPDIR entries, want exactly one: %#v", values, got)
+	}
+	if len(environment) != 4 || environment[1] != "TMPDIR=/tmp" {
+		t.Fatalf("helper mutated its input: %#v", environment)
+	}
+}
