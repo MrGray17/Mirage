@@ -3,6 +3,10 @@
 **Git gives developers version control. MIRAGE aims to give AI agents
 controlled transactional execution.**
 
+[![CI](https://github.com/MrGray17/Mirage/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MrGray17/Mirage/actions/workflows/ci.yml) [![Live acceptance](https://github.com/MrGray17/Mirage/actions/workflows/live-acceptance.yml/badge.svg?branch=main)](https://github.com/MrGray17/Mirage/actions/workflows/live-acceptance.yml) [![Go](https://img.shields.io/badge/Go-1.27.4%2B-00ADD8?logo=go)](https://go.dev/)
+
+[Roadmap](ROADMAP.md) · [Support](SUPPORT.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Contributing](CONTRIBUTING.md)
+
 MIRAGE is a model-agnostic transactional security runtime for AI coding agents.
 Use the model and coding agent you already prefer. The cooperative plugin
 previews and commits exact proposed file bytes; the separate isolated runtime
@@ -451,6 +455,12 @@ model, but a narrow final revalidation-to-replacement race against a
 non-cooperating host process remains. Action logs describe the constrained
 agent tool boundary; they are not universal syscall evidence and never grant
 commit authority.
+
+## Community
+
+MIRAGE is being developed in public. Read the [roadmap](ROADMAP.md) to see what is shipped, experimental, and planned. Use [SUPPORT.md](SUPPORT.md) for help, the issue forms for reproducible bugs and product ideas, and [SECURITY.md](SECURITY.md) for private vulnerability reporting.
+
+**Licensing status:** this repository does not yet contain a LICENSE file. Public visibility does not grant permission to reuse or redistribute the code. Until the maintainer publishes a license, code contributions are paused; please use issues for bug reports, questions, and design feedback. The [community launch checklist](docs/community/launch-checklist.md) tracks the remaining setup.
 
 ## Repository map
 

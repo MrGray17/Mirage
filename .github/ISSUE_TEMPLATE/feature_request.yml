@@ -1,0 +1,44 @@
+name: Feature request
+description: Propose a developer problem or workflow Mirage should improve.
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start with the problem and who experiences it. A concrete use case helps maintainers evaluate trade-offs without prematurely locking in an implementation.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: What is difficult, unsafe, slow, or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Your current workflow
+      description: Which operating system, agent/client, and Mirage workflow are involved?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a successful outcome look like?
+      description: Describe observable behavior, not just an implementation idea.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and trade-offs
+      description: What have you tried? What drawbacks or security implications should we consider?
+    validations:
+      required: false
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Participation
+      options:
+        - label: I may be interested in helping design or test this.
+          required: false

@@ -1,0 +1,89 @@
+name: Bug report
+description: Report a reproducible defect in Mirage.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time to report a problem. Do not include secrets, private keys, access tokens, or private source code. For a potential security vulnerability, follow [SECURITY.md](https://github.com/MrGray17/Mirage/blob/main/SECURITY.md) instead of filing a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: Mirage version and commit
+      description: Paste the output of mirage version, including the full commit SHA.
+      placeholder: "mirage 1.4.4, commit ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - Windows with WSL2
+        - macOS host
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment details
+      description: OS version, architecture, WSL distribution, Docker mode, and relevant versions.
+    validations:
+      required: true
+  - type: dropdown
+    id: workflow
+    attributes:
+      label: Affected workflow
+      options:
+        - Installation or upgrade
+        - Cooperative MCP or CLI proposal
+        - Isolated agent runtime
+        - Local Qwen editing
+        - Git commit or GitHub publication
+        - Receipt or Observatory
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Provide the smallest reproducible sequence. Use synthetic files when possible.
+      placeholder: |
+        1. Run ...
+        2. Configure ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized diagnostics
+      description: Include relevant output from mirage doctor or logs. Remove secrets and private data.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for this problem.
+          required: true
+        - label: I removed secrets, credentials, and private data.
+          required: true
