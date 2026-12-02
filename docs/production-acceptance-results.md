@@ -9,6 +9,10 @@ or promote the beta to production.
   temporary root. The exact project is preflighted before operator steps.
 - Regression tests pass against the published Linux beta binary under WSL2:
   reject overlapping roots; create a home fixture; preview without mutation.
+- Published Linux binary lifecycle passed in an isolated home and config:
+  install v1.4.4, upgrade to v1.5.0-beta.1, remove only the binary, reinstall,
+  and verify MCP readiness. Unrelated shell settings and executables survived.
+  This was not a clean OS account or a client plugin lifecycle test.
 - Codex CLI 0.173.0-alpha.4.1 on Windows x64, using a temporary fixed-workspace
   MCP configuration and Mirage 1.5.0-beta.1, discovered capabilities and returned
   the expected preview, hashes and Windows/WSL workspace mapping.
