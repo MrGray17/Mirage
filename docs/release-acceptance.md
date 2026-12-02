@@ -90,7 +90,7 @@ A live provider-backed coding-agent run is a separate acceptance item because it
 Before publishing a release that includes the enhanced first-run experience:
 
 1. Update the pinned release version in both one-command installers, README
-   commands, plugin marketplace examples, and OpenCode source references. Do
+   commands, plugin marketplace examples, OpenCode source references, and portable-skill version pins. Do
    not publish a README that advertises development-only behavior while its
    installer still downloads an older binary.
 2. Test the exact public installer command from a clean Linux account and a
