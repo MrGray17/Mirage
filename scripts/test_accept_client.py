@@ -4,6 +4,9 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import sys
+
+sys.dont_write_bytecode = True
 
 spec = importlib.util.spec_from_file_location("accept_client", Path(__file__).with_name("accept-client.py"))
 accept_client = importlib.util.module_from_spec(spec)
