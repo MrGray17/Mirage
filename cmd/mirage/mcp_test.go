@@ -552,7 +552,6 @@ func TestMCPPreviewOnlyRequiresWorkspace(t *testing.T) {
 	}
 }
 
-
 func TestMCPStdioProposalHelper(t *testing.T) {
 	if os.Getenv("MIRAGE_MCP_PROPOSAL_HELPER") != "1" {
 		return

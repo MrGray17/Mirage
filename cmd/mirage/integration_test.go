@@ -147,7 +147,6 @@ func TestIntegrationCheckIsPreviewOnlyAndCleansScratch(t *testing.T) {
 	}
 }
 
-
 func TestMCPFirstRunCheckExercisesCapabilitiesAndPreviewWithoutMutation(t *testing.T) {
 	workspace := t.TempDir()
 	const before = "before\n"
