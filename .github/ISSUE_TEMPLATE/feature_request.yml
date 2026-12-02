@@ -1,7 +1,6 @@
 name: Feature request
 description: Propose a developer problem or workflow Mirage should improve.
 title: "[Feature]: "
-labels: ["enhancement", "triage"]
 body:
   - type: markdown
     attributes:
