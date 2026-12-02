@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MrGray17/Mirage/internal/cliapi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -578,17 +579,19 @@ func TestMCPStdioProcessCanPreviewWithoutChangingProject(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(workspace, "check.txt"), []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	command := exec.Command(os.Args[0], "-test.run=^TestMCPStdioProposalHelper$")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMCPStdioProposalHelper$")
 	command.Env = append(os.Environ(),
 		"MIRAGE_MCP_PROPOSAL_HELPER=1",
 		"MIRAGE_MCP_PROPOSAL_WORKSPACE="+workspace,
 	)
 	client := mcp.NewClient(&mcp.Implementation{Name: "mirage-stdio-proposal-test", Version: "1"}, nil)
-	session, err := client.Connect(context.Background(), &mcp.CommandTransport{Command: command}, nil)
+	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: command}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkMCPPreview(context.Background(), session, workspace, before, after); err != nil {
+	if err := checkMCPPreview(ctx, session, workspace, before, after); err != nil {
 		_ = session.Close()
 		t.Fatal(err)
 	}

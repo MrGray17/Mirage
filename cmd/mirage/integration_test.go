@@ -267,3 +267,38 @@ func TestIntegrationCheckHelpAndAgentValidation(t *testing.T) {
 		t.Fatal("unknown agent was accepted")
 	}
 }
+
+func TestIntegrationScratchRejectsUnexpectedEntriesAndReplacements(t *testing.T) {
+	for _, change := range []string{"extra", "directory", "different-content"} {
+		t.Run(change, func(t *testing.T) {
+			root := t.TempDir()
+			target := filepath.Join(root, "check.txt")
+			if err := os.WriteFile(target, []byte("before"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := inspectIntegrationScratch(root, "before"); err != nil {
+				t.Fatal(err)
+			}
+			switch change {
+			case "extra":
+				if err := os.WriteFile(filepath.Join(root, "unexpected"), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case "directory":
+				if err := os.Remove(target); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(target, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			case "different-content":
+				if err := os.WriteFile(target, []byte("altered"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := inspectIntegrationScratch(root, "before"); err == nil {
+				t.Fatal("accepted altered scratch project")
+			}
+		})
+	}
+}

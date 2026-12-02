@@ -200,7 +200,7 @@ func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(stdout, "Usage: mirage check [--agent codex|claude|opencode|auto] [--json]")
-			fmt.Fprintln(stdout, "\\nChecks the real MCP stdio handshake, capabilities, and a no-write proposal preview in a private scratch project.")
+			fmt.Fprintln(stdout, "\nChecks the real MCP stdio handshake, capabilities, and a no-write proposal preview in a private scratch project.")
 			fmt.Fprintln(stdout, "Use --agent to also verify plugin registration in an installed coding-agent CLI.")
 			fmt.Fprintln(stdout, "Does not require Docker, Ollama, a model API key, or changes to your project.")
 			return nil
@@ -284,7 +284,7 @@ func writeIntegrationCheckReport(writer io.Writer, jsonOutput bool, report integ
 		for _, registration := range report.AgentRegistrations {
 			fmt.Fprintf(writer, "  %-28s %s", strings.ToUpper(registration.Agent)+" plugin", passFail(registration.Registered))
 			if registration.Version != "" {
-				fmt.Fprintf(writer, " (version %s)", registration.Version)
+				fmt.Fprintf(writer, " (version %q)", registration.Version)
 			}
 			fmt.Fprintln(writer)
 		}
@@ -297,7 +297,7 @@ func writeIntegrationCheckReport(writer io.Writer, jsonOutput bool, report integ
 		fmt.Fprintln(writer, "     Use Mirage for this edit. Pick one small existing text file in this repository,")
 		fmt.Fprintln(writer, "     propose one useful improvement through mirage_preview_proposal, show me the")
 		fmt.Fprintln(writer, "     exact diff, and wait for my approval. Do not use native write tools for this edit.")
-		fmt.Fprintln(writer, "  4. After approving, inspect the result with: git diff -- <file>")
+		fmt.Fprintln(writer, "  4. After approving, inspect the result with git diff -- path/to/file (use the actual file path).")
 		fmt.Fprintln(writer, "\nSECURITY BOUNDARY")
 		fmt.Fprintln(writer, "  This cooperative plugin controls edits routed through Mirage. It does not")
 		fmt.Fprintln(writer, "  sandbox the agent or intercept its independent native write tools and shell.")
@@ -326,19 +326,27 @@ func checkIntegrationMCP(ctx context.Context, scratchParent string) (returnErr e
 	if err != nil {
 		return fmt.Errorf("locate Mirage executable: %w", err)
 	}
-	command := exec.CommandContext(ctx, executable, "mcp", "--workspace", root)
+	workspace, err := resolveMCPWorkspace(root)
+	if err != nil {
+		return err
+	}
+	command := exec.CommandContext(ctx, executable, "mcp", "--workspace", workspace)
 	client := mcp.NewClient(&mcp.Implementation{Name: "mirage-first-run-check", Version: "1"}, nil)
 	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: command}, nil)
 	if err != nil {
 		return fmt.Errorf("start MCP stdio server: %w", err)
 	}
 	defer func() {
-		_ = session.Close()
+		returnErr = errors.Join(returnErr, session.Close())
 	}()
-	return checkMCPPreview(ctx, session, root, before, after)
+	return checkMCPPreview(ctx, session, workspace, before, after)
 }
 
 func checkMCPPreview(ctx context.Context, session *mcp.ClientSession, workspace, before, after string) error {
+	initial, err := inspectIntegrationScratch(workspace, before)
+	if err != nil {
+		return err
+	}
 	tools, err := session.ListTools(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("list MCP tools: %w", err)
@@ -413,14 +421,42 @@ func checkMCPPreview(ctx context.Context, session *mcp.ClientSession, workspace,
 		proposal.Preview.Diff == "" {
 		return errors.New("MCP proposal preview returned unexpected workspace, outcome, diff, or content digests")
 	}
-	actual, err := os.ReadFile(filepath.Join(workspace, "check.txt"))
+	final, err := inspectIntegrationScratch(workspace, before)
 	if err != nil {
-		return fmt.Errorf("verify scratch project after preview: %w", err)
+		return fmt.Errorf("MCP proposal preview changed the scratch project: %w", err)
 	}
-	if string(actual) != before {
-		return errors.New("MCP proposal preview changed the scratch project")
+	if !os.SameFile(initial, final) || initial.Mode() != final.Mode() || !initial.ModTime().Equal(final.ModTime()) {
+		return errors.New("MCP proposal preview changed the scratch project metadata or file identity")
 	}
 	return nil
+}
+
+// The check owns a private fixture containing exactly one ordinary file.
+// Refuse extra artifacts, replacements, and unexpected contents.
+func inspectIntegrationScratch(workspace, expected string) (os.FileInfo, error) {
+	entries, err := os.ReadDir(workspace)
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) != 1 || entries[0].Name() != "check.txt" {
+		return nil, errors.New("unexpected scratch project entries")
+	}
+	target := filepath.Join(workspace, "check.txt")
+	info, err := os.Lstat(target)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() != int64(len(expected)) {
+		return nil, errors.New("unexpected scratch file type or size")
+	}
+	actual, err := os.ReadFile(target)
+	if err != nil {
+		return nil, err
+	}
+	if string(actual) != expected {
+		return nil, errors.New("unexpected scratch file content")
+	}
+	return info, nil
 }
 
 func mcpResultText(result *mcp.CallToolResult) string {
@@ -458,12 +494,18 @@ func checkAgentRegistrations(ctx context.Context, requested string) ([]agentRegi
 			return registrations, fmt.Errorf("unsupported coding-agent CLI %q", name)
 		}
 		command := exec.CommandContext(ctx, executable, args...)
-		output, err := command.CombinedOutput()
-		if err != nil {
-			failures = append(failures, fmt.Sprintf("could not inspect %s plugin registration: %v: %s", name, err, strings.TrimSpace(string(output))))
+		var output, diagnostic mcpLimitedBuffer
+		command.Stdout, command.Stderr = &output, &diagnostic
+		command.WaitDelay = 2 * time.Second
+		if err := command.Run(); err != nil {
+			failures = append(failures, fmt.Sprintf("could not inspect %s plugin registration: %v; run the agent's plugin list command locally for details", name, err))
 			continue
 		}
-		registered, version, err := parseAgentPluginRegistration(name, output)
+		if output.truncated || diagnostic.truncated {
+			failures = append(failures, fmt.Sprintf("%s plugin inventory exceeded the diagnostic output limit", name))
+			continue
+		}
+		registered, version, err := parseAgentPluginRegistration(name, output.Bytes())
 		if err != nil {
 			failures = append(failures, err.Error())
 			continue

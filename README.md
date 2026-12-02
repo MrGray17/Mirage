@@ -41,7 +41,7 @@ After installation, restart the coding agent and open a Git repository. Ask it:
 
 > Use Mirage for this edit. Pick one small existing text file in this repository, propose one useful improvement through mirage_preview_proposal, show me the exact diff, and wait for my approval. Do not use native write tools for this edit.
 
-The agent uses its existing model. Review the diff before approving; afterward verify the actual change with `git diff -- <file>`. The installers also accept a specific harness (`--only claude` on Bash or `-Only claude` in PowerShell) when you run the downloaded script directly.
+The agent uses its existing model. Review the diff before approving; afterward verify the actual change with `git diff -- path/to/file`. The installers also accept a specific harness (`--only claude` on Bash or `-Only claude` in PowerShell) when you run the downloaded script directly.
 Cursor and other MCP clients can run `mirage mcp`; see the
 [agent integration guide](docs/agent-harnesses.md). Mirage's security backend currently
 supports Linux and Windows with WSL2; macOS needs a supported Linux host.

@@ -75,6 +75,21 @@ jobs:
           grep -Fq '"platform":"linux"' <<< "$metadata"
           test "$(stat -c '%a' "$installed")" = "755"
 
+          # Exercise the actual installed executable, not only Go test helpers.
+          HOME="$install_home" "$installed" check --json > "$wrapper_dir/check.json"
+          python3 - "$wrapper_dir/check.json" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as report_file:
+              report = json.load(report_file)
+          assert report["schema"] == "mirage.integration-check/v1", report
+          for field in ("mcp_stdio_ready", "capabilities_ready", "proposal_preview_ready", "scratch_workspace_unchanged"):
+              assert report[field] is True, report
+          assert not report.get("error"), report
+          PY
+          test -z "$(find "$install_home" -type d -name 'mirage-check-*' -print -quit)"
+
           cat > "$wrapper_dir/go" <<'FAKE_GO'
           #!/usr/bin/env bash
           set -euo pipefail

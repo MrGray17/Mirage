@@ -42,7 +42,7 @@ or a second model.
    > Use Mirage for this edit. Pick one small existing text file in this repository, propose one useful improvement through mirage_preview_proposal, show me the exact diff, and wait for my approval. Do not use native write tools for this edit.
 
 5. Review the exact diff. Approve only if it is correct. Then inspect the
-   resulting project with git diff -- <file>.
+   resulting project with git diff -- path/to/file (substitute the actual file path).
 
 A successful local check proves the installed Mirage binary can speak MCP and
 perform a no-write preview. It does not prove a particular agent client loaded
