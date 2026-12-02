@@ -192,6 +192,11 @@ func writeBatchIntent(root *os.Root, record batchJournal) error {
 	if err != nil {
 		return err
 	}
+	info, statErr := file.Stat()
+	if statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 || batchSingleLink(info) != nil {
+		_ = file.Close()
+		return errors.New("batch journal cannot provide private regular-file storage; no recovery content written")
+	}
 	// A torn record must remain visible and block later Mirage writes.
 	n, writeErr := file.Write(data)
 	if writeErr == nil && n != len(data) {
@@ -251,6 +256,16 @@ func commitBatchWithCleanupSync(ctx context.Context, plan BatchPlan, checkpoint 
 		return err
 	}
 	defer root.Close()
+	if err := requireBatchFilesystem(root, "."); err != nil {
+		return err
+	}
+	for _, effect := range plan.Effects {
+		for parent := path.Dir(effect.File); parent != "."; parent = path.Dir(parent) {
+			if err := requireBatchFilesystem(root, parent); err != nil {
+				return err
+			}
+		}
+	}
 	locked, err := lock.Stat()
 	if err != nil {
 		return err

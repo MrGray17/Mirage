@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"golang.org/x/sys/unix"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,39 @@ import (
 	"github.com/MrGray17/Mirage/internal/runtime/tree"
 	"github.com/MrGray17/Mirage/internal/runtime/workspace"
 )
+
+func TestBatchFilesystemPolicy(t *testing.T) {
+	for _, kind := range []int64{unix.V9FS_MAGIC, unix.CIFS_SUPER_MAGIC, unix.NFS_SUPER_MAGIC, unix.FUSE_SUPER_MAGIC, unix.TMPFS_MAGIC, 0} {
+		if supportedBatchFilesystem(kind) {
+			t.Fatalf("unsupported filesystem accepted: %#x", kind)
+		}
+	}
+}
+
+// Set MIRAGE_TEST_UNSUPPORTED_BATCH_ROOT to an actual DrvFS or network mount.
+// This acceptance test proves rejection precedes both secrets and source writes.
+func TestBatchUnsupportedFilesystemNoMutation(t *testing.T) {
+	parent := os.Getenv("MIRAGE_TEST_UNSUPPORTED_BATCH_ROOT")
+	if parent == "" {
+		t.Skip("requires an unsupported filesystem fixture root")
+	}
+	t.Setenv("TMPDIR", parent)
+	plan := batchTestPlan(t)
+	err := CommitBatch(context.Background(), plan)
+	if err == nil || !strings.Contains(err.Error(), "refuses filesystem") {
+		t.Fatalf("expected filesystem rejection: %v", err)
+	}
+	for _, name := range []string{"a.txt", "b.txt"} {
+		data, err := os.ReadFile(filepath.Join(plan.Workspace, name))
+		if err != nil || string(data) != "before" {
+			t.Fatalf("source changed: %s: %q %v", name, data, err)
+		}
+	}
+	entries, err := os.ReadDir(plan.Workspace)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("unexpected artifacts: %v %v", entries, err)
+	}
+}
 
 func batchTestText(text string) *string { return &text }
 

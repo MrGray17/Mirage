@@ -25,6 +25,8 @@ apply credential. The response explicitly says `apply_available: false`.
 
 ## P2 experimental internal commit core
 
+Batch execution accepts ext4, XFS, Btrfs and Linux overlay filesystems only. It checks the workspace and each affected parent before journal creation. Windows-mounted DrvFS/9p, network, FUSE, volatile tmpfs and unknown filesystems are rejected; read-only previews remain available there. Filesystem type checks do not establish power-loss guarantees or protect against privileged mount changes.
+
 The experimental Linux batch committer is available through the interactive
 operator-only CLI `mirage review-batch --workspace DIR --request FILE`.
 The exact execution digest binds the reviewed workspace inode, baseline and
