@@ -35,6 +35,5 @@ Commands and results:
 
 ## Licensing
 
-- [ ] I checked the repository's LICENSE file and understand the contribution terms.
-
-If no LICENSE file is present, stop and open an issue instead of submitting a code contribution.
+- [ ] I read LICENSE and understand Apache-2.0, including Section 5 for intentionally submitted contributions.
+- [ ] I have the right to submit all included material and have identified third-party code, generated content, and applicable license notices.

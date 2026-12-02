@@ -2,11 +2,13 @@
 
 Thank you for taking an interest in MIRAGE. The project is security-sensitive: a small mistake in path handling, process control, authorization, or recovery can become a data-loss or security problem. We value careful engineering over large or fast pull requests.
 
-## Current contribution status
+## License and contributions
 
-**The repository does not currently contain a LICENSE file.** Until the maintainer chooses and publishes a license, please do not submit code contributions or assume the source is licensed for reuse. Bug reports, questions, threat-model feedback, and feature proposals are welcome through the issue tracker. The maintainer should resolve licensing before inviting code contributions.
+MIRAGE is licensed under the [Apache License, Version 2.0](LICENSE). Read the license before using, modifying, or redistributing the project.
 
-No contributor licence agreement or Developer Certificate of Origin policy has been published. Do not assume one applies; the maintainer must document any such requirement before accepting contributions.
+Under Section 5 of Apache-2.0, contributions intentionally submitted for inclusion in MIRAGE are submitted under that license unless you explicitly state otherwise or a separate written agreement applies. Submit only work that you have the right to contribute. Identify third-party code, copied material, generated content, and applicable license terms clearly; do not assume that adding this repository license relicenses third-party material.
+
+No separate Contributor License Agreement (CLA) or Developer Certificate of Origin (DCO) process is currently published. Do not assume an additional agreement is required. Any future CLA/DCO requirement must be documented by the maintainers before it is applied.
 
 ## Start here
 
