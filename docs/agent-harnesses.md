@@ -165,8 +165,10 @@ The result is a deterministic, workspace-bound read-only plan. There is no MCP
 batch apply. On experimental Linux builds, a trusted operator can run
 `mirage review-batch --workspace DIR --request FILE` in a separate terminal,
 review the exact effects and explicitly confirm. This is a recoverable sequence,
-not atomic visibility. Do not emulate a batch transaction with repeated single-file
-applies. Use `mirage inspect-batch --workspace DIR` for interrupted transactions.
+not atomic visibility. It also assumes no non-cooperating process is concurrently
+writing the real workspace; the cooperative lock does not stop arbitrary editors,
+build tools, or shell processes. Do not emulate a batch transaction with repeated
+single-file applies. Use `mirage inspect-batch --workspace DIR` for interrupted transactions.
 For an independently controlled signer/executor deployment, the experimental
 `authorize-batch` and `apply-authorized-batch` commands support expiring,
 one-time Ed25519 approvals. Neither command is an MCP tool. The executor must

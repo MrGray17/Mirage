@@ -210,8 +210,10 @@ func syncBatchDir(root *os.Root, name string) error {
 
 // CommitBatch is an experimental recoverable working-tree commit, not an
 // atomic-visibility transaction. It uses the same cooperative workspace lock
-// as the single-file runtime. A durable reserved journal blocks subsequent
-// Mirage snapshots until success or explicit recovery.
+// as the single-file runtime. That lock does not stop non-cooperating host
+// writers, so callers must ensure exclusive workspace writes during the commit.
+// A durable reserved journal blocks subsequent Mirage snapshots until success
+// or explicit recovery.
 func CommitBatch(ctx context.Context, plan BatchPlan) error {
 	return commitBatch(ctx, plan, nil)
 }
