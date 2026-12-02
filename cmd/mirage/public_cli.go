@@ -68,6 +68,7 @@ Usage:
   mirage proof verify --key PUBLIC.pem [--report REPORT.html] BUNDLE.zip
   mirage receipt verify <receipt.json>
   mirage observatory --out <report.html> <receipt.json>
+  mirage share-summary <receipt.json>
   mirage version [--json]
 
 After a run:

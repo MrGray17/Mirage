@@ -119,6 +119,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runAttest(args[1:], stdout, stderr)
 	case "observatory":
 		return runObservatory(args[1:], stdout, stderr)
+	case "share-summary":
+		return runShareSummary(args[1:], stdout, stderr)
 	case "doctor":
 		return runDoctor(args[1:], stdout, stderr)
 	case "setup":
