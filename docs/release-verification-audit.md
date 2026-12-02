@@ -21,12 +21,18 @@ Experimental batch execution is outside the production claim.
 - OpenCode 2.4.3 with its listed opencode/deepseek-v4.1-flash-free model called
   the actual Mirage capabilities and preview tools. The returned workspace,
   outcome and before/after digests matched the synthetic fixture. Its files
-  remained unchanged. Apply is pending separate approval of that exact preview.
+  remained unchanged. A scripted decline caused no apply call or file changes.
+  After the user approved the exact diff, workspace and plan, the native client
+  invoked Mirage apply and returned COMMITTED for that plan. Independent checks
+  confirmed exact bytes and an unchanged unrelated file and complete file set.
 - Claude Code 2.1.145 authenticated in the interactive WSL shell, installed
   the pinned plugin in an isolated config, connected to Mirage and called its
   capabilities and preview tools. Its reported model was deepseek-v4-pro.
   Outcome, workspace, exact hashes and unchanged file set were independently
-  verified. Native plugin removal/reinstall passed. Apply remains pending.
+  verified. Native plugin removal/reinstall passed. The scripted-decline test
+  made no apply call or file changes. After exact user approval, the native
+  client applied through Mirage; its COMMITTED plan and exact resulting bytes,
+  unrelated file and complete file set were independently verified.
 
 ## Findings fixed in this change
 
@@ -44,8 +50,7 @@ Experimental batch execution is outside the production claim.
 
 ## Incomplete gates
 
-- Complete real decline/approved-apply acceptance in Claude Code and OpenCode.
-  The earlier Claude authentication failure was specific to a non-interactive
+- The earlier Claude authentication failure was specific to a non-interactive
   shell: the user's interactive startup environment authenticated successfully.
   Retain that failed attempt as an environment diagnostic, not a client failure.
 - Clean OS-account lifecycle and a freshly restarted host loading the current
@@ -55,5 +60,6 @@ Experimental batch execution is outside the production claim.
   was not performed on this x64 machine.
 - A future stable tag needs its own release workflow and public artifact checks.
 
-Keep the beta designation until required production platform/client acceptance
-has completed. Do not reinterpret blocked or unrun tests as passing.
+The native-client tests above passed on this host with isolated application
+configurations. Clean OS-account and native arm64 execution remain open. Do not
+reinterpret these unrun environments as passing or claim universal compatibility.
