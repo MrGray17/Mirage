@@ -32,6 +32,14 @@ body:
       description: OS version, architecture, WSL distribution, Docker mode, and relevant versions.
     validations:
       required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Coding agent and version
+      description: Name the client and version, or say that you use a generic MCP client.
+      placeholder: "Codex CLI x.y.z"
+    validations:
+      required: false
   - type: dropdown
     id: workflow
     attributes:
@@ -73,7 +81,7 @@ body:
     id: diagnostics
     attributes:
       label: Sanitized diagnostics
-      description: Include relevant output from mirage doctor or logs. Remove secrets and private data.
+      description: Include sanitized output from mirage check --json (when available), mirage doctor, or logs. Review it first and remove secrets, local paths, and private data.
       render: text
     validations:
       required: false
