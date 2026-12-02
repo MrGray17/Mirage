@@ -538,7 +538,7 @@ func checkAgentRegistrations(ctx context.Context, requested string) ([]agentRegi
 		default:
 			return registrations, fmt.Errorf("unsupported coding-agent CLI %q", name)
 		}
-		command := exec.CommandContext(ctx, executable, args...)
+		command := newAgentCLICommand(ctx, executable, args...)
 		var output, diagnostic mcpLimitedBuffer
 		command.Stdout, command.Stderr = &output, &diagnostic
 		command.WaitDelay = 2 * time.Second
