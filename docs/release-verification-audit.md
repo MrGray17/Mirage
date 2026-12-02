@@ -17,7 +17,16 @@ Experimental batch execution is outside the production claim.
   passed without replacing active credentials or unrelated configuration.
 - OpenCode CLI 2.4.3 installed the published plugin in isolated XDG directories.
   After asynchronous startup, its inventory listed Mirage at source revision
-  5ee0faa and its MCP status was connected. No model-backed edit is claimed.
+  5ee0faa and its MCP status was connected. Native removal and reinstall passed.
+- OpenCode 2.4.3 with its listed opencode/deepseek-v4.1-flash-free model called
+  the actual Mirage capabilities and preview tools. The returned workspace,
+  outcome and before/after digests matched the synthetic fixture. Its files
+  remained unchanged. Apply is pending separate approval of that exact preview.
+- Claude Code 2.1.145 authenticated in the interactive WSL shell, installed
+  the pinned plugin in an isolated config, connected to Mirage and called its
+  capabilities and preview tools. Its reported model was deepseek-v4-pro.
+  Outcome, workspace, exact hashes and unchanged file set were independently
+  verified. Native plugin removal/reinstall passed. Apply remains pending.
 
 ## Findings fixed in this change
 
@@ -35,8 +44,10 @@ Experimental batch execution is outside the production claim.
 
 ## Incomplete gates
 
-- Claude Code 2.1.145 is unauthenticated. OpenCode model authentication and
-  real preview/decline/approved-apply acceptance have not been established.
+- Complete real decline/approved-apply acceptance in Claude Code and OpenCode.
+  The earlier Claude authentication failure was specific to a non-interactive
+  shell: the user's interactive startup environment authenticated successfully.
+  Retain that failed attempt as an environment diagnostic, not a client failure.
 - Clean OS-account lifecycle and a freshly restarted host loading the current
   release plugin version remain unverified. Isolated configurations are not
   clean OS accounts.
