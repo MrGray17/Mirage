@@ -83,7 +83,7 @@ func runAuthorizeBatch(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	keyBytes, err := readBoundedRegular(keyPath, attestation.MaxKeyBytes)
+	keyBytes, err := readBatchPrivateKey(keyPath)
 	if err != nil {
 		return err
 	}

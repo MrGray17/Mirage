@@ -171,7 +171,9 @@ For an independently controlled signer/executor deployment, the experimental
 `authorize-batch` and `apply-authorized-batch` commands support expiring,
 one-time Ed25519 approvals. Neither command is an MCP tool. The executor must
 own the trusted public key, private replay ledger and invocation arguments;
-same-account shell access is not an enforcement boundary. See
+same-account shell access is not an enforcement boundary. The signer private
+key must be owner-only and the persistent replay ledger must be protected from
+the agent. See
 [production readiness](production-readiness.md) for the deployment constraints.
 
 ## Tools

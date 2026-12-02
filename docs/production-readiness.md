@@ -36,8 +36,11 @@ identity and checksum. This is a sensitive recovery artifact (mode 0600),
 not an independently authenticated journal; never distribute it. The existing
 snapshotter refuses reserved staging artifacts, so an interrupted batch blocks
 subsequent Mirage writes. Each affected directory is synced; create uses a
-no-clobber link, modify replaces the staged file, and delete removes only the
-revalidated target. Recovery inspection (`mirage inspect-batch --workspace DIR`) is read-only and
+no-clobber link, modify replaces the staged file, and delete removes the target
+after a fresh check. These final pathname operations are not atomic with the
+preceding revalidation against non-cooperating host writers. The committer uses
+a cooperative workspace lock; this is not a hostile concurrent-writer boundary.
+Do not run it against a workspace being concurrently modified by other processes. Recovery inspection (`mirage inspect-batch --workspace DIR`) is read-only and
 reports before, after or other state; it does not replay or undo changes.
 `mirage resolve-batch --workspace DIR --state before|after` acknowledges only
 an entirely matching endpoint with no known staging artifact, after explicit
@@ -45,8 +48,8 @@ terminal confirmation; it does not repair files. Mixed or unknown outcomes
 require manual reconciliation. Preserve the sensitive intent until resolution. On success the intent is
 removed and its directory synced. No persistent terminal history or automatic
 repair is provided by this increment. Actual power-loss and WSL filesystem
-acceptance, per-syscall fault injection, independent authorization and a
-reviewed recovery resolution procedure remain required.
+acceptance, per-syscall fault injection, independent service deployment and
+hostile concurrent-writer protection remain required.
 
 ### Target production design (remaining work)
 
@@ -82,8 +85,9 @@ its earlier baseline. A spent authorization is never automatically retried.
 The signature binds the workspace inode, baseline and exact execution bytes.
 
 This is an authorization primitive, not a privileged service or mandatory
-system-wide policy. The executor must run under a separate protected OS
-identity, control the trusted key, replay ledger and command arguments, and
+system-wide policy. The signer must keep its private key in an owner-only, singly-linked file and
+run under a separate protected OS identity. The executor must control the
+trusted public key, replay ledger and command arguments, and
 keep the agent away from its environment and all direct write paths. The
 ledger must be a persistent, pre-provisioned 0700 directory outside the
 workspace, with protected ancestors. Do not let an agent select the key or
