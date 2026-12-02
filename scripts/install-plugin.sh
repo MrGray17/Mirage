@@ -66,6 +66,8 @@ target="$install_dir/mirage"
   echo "The Mirage install target is not a regular file." >&2
   exit 1
 }
+first_install=false
+[[ -e "$target" ]] || first_install=true
 stage="$(mktemp "$install_dir/.mirage-stage.XXXXXX")"
 install -m 0755 "$temporary/$asset" "$stage"
 mv -f -- "$stage" "$target"
@@ -106,6 +108,11 @@ add_path_to_shell_profiles() {
   done
 }
 add_path_to_shell_profiles
+if [[ "$first_install" == true ]]; then
+  echo "Hey there! Thanks for trying Mirage. It's still under development."
+  echo "Found an issue? Report it at https://github.com/MrGray17/Mirage/issues/new"
+  echo "Have a good time! :)"
+fi
 echo "Installed $("$target" version)"
 install_harness() {
   local name="$1"
