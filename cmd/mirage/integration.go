@@ -631,7 +631,21 @@ func parseAgentPluginRegistration(agent string, output []byte) (bool, string, er
 		var version string
 		for _, line := range strings.Split(string(output), "\n") {
 			fields := strings.Fields(line)
-			if len(fields) != 3 || fields[0] != "mirage" || fields[1] != "enabled" {
+			if len(fields) != 3 || fields[0] != "mirage" {
+				continue
+			}
+			// OpenCode 2.4.3 reports ID VERSION SOURCE, with a Git revision
+			// in VERSION for Git plugins. Older inventories reported enabled.
+			// The requested release is taken from the pinned source tag;
+			// this remains a registration check, not content attestation.
+			revision := fields[1]
+			validRevision := len(revision) >= 7 && len(revision) <= 40
+			for _, ch := range revision {
+				if !strings.ContainsRune("0123456789abcdef", ch) {
+					validRevision = false
+				}
+			}
+			if revision != "enabled" && !validRevision {
 				continue
 			}
 			source := fields[2]
