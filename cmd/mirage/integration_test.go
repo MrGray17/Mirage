@@ -271,6 +271,9 @@ func TestIntegrationCheckHelpAndAgentValidation(t *testing.T) {
 	if err := runIntegrationCheck([]string{"--agent", "cursor"}, &stdout, &stderr); err == nil {
 		t.Fatal("unknown agent was accepted")
 	}
+	if err := runIntegrationCheck([]string{"--plugin-version", "1.4.4"}, &stdout, &stderr); err == nil {
+		t.Fatal("version check without agent was accepted")
+	}
 }
 
 func TestIntegrationScratchRejectsUnexpectedEntriesAndReplacements(t *testing.T) {

@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,7 +20,13 @@ func TestNewAgentCLICommandRunsBatchWrapperWithSpaces(t *testing.T) {
 	if err := os.WriteFile(script, []byte("@echo off\r\necho %1 %2\r\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	output, err := newAgentCLICommand(context.Background(), script, "plugin", "list").CombinedOutput()
+	t.Setenv("PATH", directory+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATHEXT", ".CMD;.EXE;.BAT")
+	executable, err := exec.LookPath("fake-agent")
+	if err != nil || !strings.EqualFold(executable, script) {
+		t.Fatalf("discover batch wrapper: %q %v", executable, err)
+	}
+	output, err := newAgentCLICommand(context.Background(), executable, "plugin", "list").CombinedOutput()
 	if err != nil {
 		t.Fatalf("run batch wrapper: %v: %s", err, output)
 	}

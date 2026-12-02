@@ -569,11 +569,12 @@ func TestMCPStdioProposalHelper(t *testing.T) {
 	os.Exit(0)
 }
 
-func TestMCPStdioProcessCanPreviewWithoutChangingProject(t *testing.T) {
+func TestMCPStdioProcessPreviewAndApprovedApply(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the Windows frontend needs an installed WSL backend for proposal execution")
 	}
 	parent := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	// Reproduce a cache/workspace nested inside the inherited temporary root.
 	t.Setenv("TMPDIR", parent)
 	workspace, executionTemp, err := prepareIntegrationCheckDirectories(parent)
@@ -598,6 +599,7 @@ func TestMCPStdioProcessCanPreviewWithoutChangingProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = session.Close() })
 	if err := checkMCPPreview(ctx, session, workspace, before, after); err != nil {
 		_ = session.Close()
 		t.Fatal(err)
