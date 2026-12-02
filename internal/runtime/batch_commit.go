@@ -26,6 +26,11 @@ const (
 
 var ErrBatchRecovery = errors.New("batch outcome requires inspection; do not retry or remove the recovery journal")
 
+// ErrBatchCleanupUncertain means the selected endpoint was verified and synced,
+// but the removal of its recovery marker could not be confirmed durable.
+// The marker may be absent. This is not a successful return or a retry signal.
+var ErrBatchCleanupUncertain = errors.New("batch endpoint synced, recovery marker cleanup durability uncertain; do not retry")
+
 type BatchEffect struct {
 	Operation tree.Operation `json:"operation"`
 	File      string         `json:"file"`
@@ -219,6 +224,10 @@ func CommitBatch(ctx context.Context, plan BatchPlan) error {
 }
 
 func commitBatch(ctx context.Context, plan BatchPlan, checkpoint func(int) error) error {
+	return commitBatchWithCleanupSync(ctx, plan, checkpoint, syncBatchDir)
+}
+
+func commitBatchWithCleanupSync(ctx context.Context, plan BatchPlan, checkpoint func(int) error, cleanupSync func(*os.Root, string) error) error {
 	if err := validateBatchPlan(plan); err != nil {
 		return err
 	}
@@ -318,13 +327,22 @@ func commitBatch(ctx context.Context, plan BatchPlan, checkpoint func(int) error
 	if err := requireBatchWorkspace(root, real, identity); err != nil {
 		return fail(err)
 	}
-	// No success is reported until every affected directory is synced and
-	// the removal of the recovery marker itself is durable.
-	if err := root.Remove(BatchJournalName); err != nil {
-		return fail(err)
+	return finishBatchEndpoint(root, plan.PlanHash, "after", cleanupSync)
+}
+
+// The endpoint has already been verified and synced. First sync the marker's
+// directory while the marker still exists. If unlink succeeds but the final
+// sync fails, the marker may already be absent: distinguish that terminal
+// cleanup uncertainty from an interrupted sequence of effects.
+func finishBatchEndpoint(root *os.Root, planHash, state string, syncDir func(*os.Root, string) error) error {
+	if err := syncDir(root, "."); err != nil {
+		return errors.Join(ErrBatchRecovery, err)
 	}
-	if err := syncBatchDir(root, "."); err != nil {
-		return fail(err)
+	if err := root.Remove(BatchJournalName); err != nil {
+		return errors.Join(ErrBatchRecovery, err)
+	}
+	if err := syncDir(root, "."); err != nil {
+		return errors.Join(ErrBatchCleanupUncertain, fmt.Errorf("plan %s: %s endpoint verified and synced; marker may be absent or reappear after a crash; inspect if present, otherwise verify the workspace against the original reviewed plan and retain this error: %w", planHash, state, err))
 	}
 	return nil
 }
@@ -566,6 +584,10 @@ func observeBatch(root *os.Root, record batchJournal) BatchRecoveryReport {
 // an effect, deletes staging files, or repairs an inconsistent workspace.
 // The operator must explicitly select before or after and the observed plan.
 func ResolveBatch(workspacePath, expectedPlan, state string) error {
+	return resolveBatchWithCleanupSync(workspacePath, expectedPlan, state, syncBatchDir)
+}
+
+func resolveBatchWithCleanupSync(workspacePath, expectedPlan, state string, cleanupSync func(*os.Root, string) error) error {
 	if !validBatchDigest(expectedPlan) || (state != "before" && state != "after") {
 		return errors.New("resolution requires an exact plan hash and before or after state")
 	}
@@ -622,11 +644,5 @@ func ResolveBatch(workspacePath, expectedPlan, state string) error {
 			return errors.New("batch state changed during resolution")
 		}
 	}
-	if err := root.Remove(BatchJournalName); err != nil {
-		return errors.Join(ErrBatchRecovery, err)
-	}
-	if err := syncBatchDir(root, "."); err != nil {
-		return errors.Join(ErrBatchRecovery, err)
-	}
-	return nil
+	return finishBatchEndpoint(root, record.Plan.PlanHash, state, cleanupSync)
 }

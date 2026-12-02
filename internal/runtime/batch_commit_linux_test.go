@@ -270,3 +270,87 @@ func TestBatchCommitRejectsReplacedWorkspaceIdentity(t *testing.T) {
 		t.Fatalf("replaced workspace was modified: %v", err)
 	}
 }
+
+func TestBatchEndpointCleanupSyncFailure(t *testing.T) {
+	for _, operation := range []string{"commit", "resolve-before", "resolve-after"} {
+		for _, failAt := range []int{1, 2} {
+			t.Run(operation+"/"+string(rune('0'+failAt)), func(t *testing.T) {
+				plan := batchTestPlan(t)
+				endpoint := "after"
+				if operation != "commit" {
+					stop := len(plan.Effects)
+					if operation == "resolve-before" {
+						stop, endpoint = 0, "before"
+					}
+					err := commitBatch(context.Background(), plan, func(index int) error {
+						if index == stop {
+							return errors.New("interrupted before cleanup")
+						}
+						return nil
+					})
+					if !errors.Is(err, ErrBatchRecovery) {
+						t.Fatal(err)
+					}
+				}
+				failure := errors.New("injected directory sync failure")
+				calls := 0
+				syncDir := func(root *os.Root, name string) error {
+					calls++
+					if calls == failAt {
+						return failure
+					}
+					return syncBatchDir(root, name)
+				}
+				var err error
+				if operation == "commit" {
+					err = commitBatchWithCleanupSync(context.Background(), plan, nil, syncDir)
+				} else {
+					err = resolveBatchWithCleanupSync(plan.Workspace, plan.PlanHash, endpoint, syncDir)
+				}
+				if !errors.Is(err, failure) || calls != failAt {
+					t.Fatalf("unexpected failure: %v; sync calls: %d", err, calls)
+				}
+				if failAt == 1 {
+					if !errors.Is(err, ErrBatchRecovery) || errors.Is(err, ErrBatchCleanupUncertain) {
+						t.Fatalf("expected retained-marker recovery: %v", err)
+					}
+					report, err := InspectBatch(plan.Workspace)
+					if err != nil || report.PlanHash != plan.PlanHash {
+						t.Fatalf("marker not inspectable: %+v %v", report, err)
+					}
+					if _, _, err := workspace.SnapshotForProposal(plan.Workspace); err == nil {
+						t.Fatal("retained marker did not fence later snapshots")
+					}
+				} else {
+					if !errors.Is(err, ErrBatchCleanupUncertain) || errors.Is(err, ErrBatchRecovery) ||
+						!strings.Contains(err.Error(), plan.PlanHash) || !strings.Contains(err.Error(), endpoint+" endpoint") {
+						t.Fatalf("expected distinct terminal cleanup error: %v", err)
+					}
+					if _, err := os.Lstat(filepath.Join(plan.Workspace, BatchJournalName)); !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("expected unlinked marker: %v", err)
+					}
+					if _, err := InspectBatch(plan.Workspace); err == nil {
+						t.Fatal("inspection falsely reported a journal")
+					}
+					if _, _, err := workspace.SnapshotForProposal(plan.Workspace); err != nil {
+						t.Fatalf("absent marker unexpectedly fenced snapshot: %v", err)
+					}
+				}
+				root, err := os.OpenRoot(plan.Workspace)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer root.Close()
+				for _, effect := range plan.Effects {
+					expected := effect.After
+					if endpoint == "before" {
+						expected = effect.Before
+					}
+					if err := requireBatchState(root, effect.File, expected, effect.Mode); err != nil {
+						t.Fatalf("endpoint changed: %s: %v", effect.File, err)
+					}
+				}
+			})
+		}
+	}
+}

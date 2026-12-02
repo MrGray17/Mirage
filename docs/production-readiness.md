@@ -34,8 +34,8 @@ It uses an exclusive reserved `.mirage-commit-batch.json` intent inside the
 workspace, holding bounded before/after text, exact execution hash, inode
 identity and checksum. This is a sensitive recovery artifact (mode 0600),
 not an independently authenticated journal; never distribute it. The existing
-snapshotter refuses reserved staging artifacts, so an interrupted batch blocks
-subsequent Mirage writes. Each affected directory is synced; create uses a
+snapshotter refuses reserved staging artifacts, so an interrupted batch with a
+retained marker or stage blocks subsequent Mirage writes. Each affected directory is synced; create uses a
 no-clobber link, modify replaces the staged file, and delete removes the target
 after a fresh check. These final pathname operations are not atomic with the
 preceding revalidation against non-cooperating host writers. The committer uses
@@ -45,9 +45,21 @@ reports before, after or other state; it does not replay or undo changes.
 `mirage resolve-batch --workspace DIR --state before|after` acknowledges only
 an entirely matching endpoint with no known staging artifact, after explicit
 terminal confirmation; it does not repair files. Mixed or unknown outcomes
-require manual reconciliation. Preserve the sensitive intent until resolution. On success the intent is
-removed and its directory synced. No persistent terminal history or automatic
-repair is provided by this increment. Actual power-loss and WSL filesystem
+require manual reconciliation. Preserve the sensitive intent until resolution.
+On normal completion or resolution, all selected endpoint files and affected
+directories have been synced before marker removal. Mirage syncs the marker
+directory before unlinking, unlinks the marker, then syncs the directory again.
+A failure before unlink leaves the marker available for inspection (assuming
+the filesystem and named workspace remain accessible). If unlink succeeds but
+the final directory sync fails, the endpoint was verified and synced but marker
+cleanup durability is uncertain. The command returns a distinct non-success
+error with the plan hash and endpoint, not an interrupted-effects recovery
+error. The marker may be absent or reappear after a crash. Do not retry:
+retain the error and original reviewed plan, inspect the marker if present, or
+manually verify the workspace against that plan if absent. An absent marker
+does not fence later snapshots, and absence alone is not evidence of success.
+No persistent terminal history or automatic repair is provided; a durable
+terminal audit journal remains a production-readiness requirement. Actual power-loss and WSL filesystem
 acceptance, per-syscall fault injection, independent service deployment and
 hostile concurrent-writer protection remain required.
 

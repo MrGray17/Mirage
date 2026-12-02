@@ -168,7 +168,7 @@ review the exact effects and explicitly confirm. This is a recoverable sequence,
 not atomic visibility. It also assumes no non-cooperating process is concurrently
 writing the real workspace; the cooperative lock does not stop arbitrary editors,
 build tools, or shell processes. Do not emulate a batch transaction with repeated
-single-file applies. Use `mirage inspect-batch --workspace DIR` for interrupted transactions.
+single-file applies. Use `mirage inspect-batch --workspace DIR` for interrupted transactions with a retained marker. If the endpoint was synced but marker cleanup durability is uncertain, the command reports a distinct error; the marker may be absent. Preserve the original plan and error, verify the workspace, and do not retry automatically.
 For an independently controlled signer/executor deployment, the experimental
 `authorize-batch` and `apply-authorized-batch` commands support expiring,
 one-time Ed25519 approvals. Neither command is an MCP tool. The executor must
