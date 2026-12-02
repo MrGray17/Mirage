@@ -99,6 +99,8 @@ jobs:
           PY
           test -z "$(find "$install_home" -type d -name 'mirage-check-*' -print -quit)"
 
+          MIRAGE_ACCEPTANCE_TEST_BINARY="$installed" python3 scripts/test_accept_client.py
+
           cat > "$wrapper_dir/go" <<'FAKE_GO'
           #!/usr/bin/env bash
           set -euo pipefail
