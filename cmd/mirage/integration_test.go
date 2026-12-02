@@ -265,6 +265,7 @@ func TestParseAgentPluginRegistration(t *testing.T) {
 func TestIntegrationCheckHelpAndAgentValidation(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if err := runIntegrationCheck([]string{"--help"}, &stdout, &stderr); err != nil ||
+		stderr.Len() != 0 ||
 		!strings.Contains(stdout.String(), "--agent codex|claude|opencode|auto") ||
 		!strings.Contains(stdout.String(), "real MCP stdio handshake") {
 		t.Fatalf("check help = %q err=%v", stdout.String(), err)

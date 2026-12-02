@@ -196,7 +196,9 @@ func reviewProposal(ctx context.Context, runner mcpProposalRunner, workspace str
 // Docker, Ollama, model credentials, or an agent process.
 func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("check", flag.ContinueOnError)
-	flags.SetOutput(stderr)
+	// Help is rendered explicitly below. Suppress flag's duplicate stderr
+	// usage so installer feature detection does not look like a failed install.
+	flags.SetOutput(io.Discard)
 	agent := flags.String("agent", "", "also verify plugin registration: codex, claude, opencode, or auto")
 	jsonOutput := flags.Bool("json", false, "emit the integration check report as JSON")
 	expectedVersion := flags.String("plugin-version", "", "require this exact registered plugin version (requires --agent)")
