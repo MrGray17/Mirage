@@ -11,8 +11,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // runIntegrationConfig prints configuration only. It never modifies an agent's
@@ -185,21 +189,32 @@ func reviewProposal(ctx context.Context, runner mcpProposalRunner, workspace str
 	return json.NewEncoder(stdout).Encode(result)
 }
 
-// runIntegrationCheck exercises the real model-neutral preview path in a
-// private scratch project. It never requests a commit or modifies a user's
-// project, and does not require an agent, Docker or a local model.
+// runIntegrationCheck verifies the real MCP stdio path against a private scratch
+// project. It never requests a commit, touches the caller's project, or needs
+// Docker, Ollama, model credentials, or an agent process.
 func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("check", flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	agent := flags.String("agent", "", "also verify plugin registration: codex, claude, opencode, or auto")
+	jsonOutput := flags.Bool("json", false, "emit the integration check report as JSON")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(stdout, "Usage: mirage check [--agent codex|claude|opencode|auto] [--json]")
+			fmt.Fprintln(stdout, "\nChecks the real MCP stdio handshake, capabilities, and a no-write proposal preview in a private scratch project.")
+			fmt.Fprintln(stdout, "Use --agent to also verify plugin registration in an installed coding-agent CLI.")
+			fmt.Fprintln(stdout, "Does not require Docker, Ollama, a model API key, or changes to your project.")
 			return nil
 		}
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("usage: mirage check")
+		return errors.New("usage: mirage check [--agent codex|claude|opencode|auto] [--json]")
 	}
+	if *agent != "" && *agent != "auto" && *agent != "codex" && *agent != "claude" && *agent != "opencode" {
+		return errors.New("--agent must be codex, claude, opencode, or auto")
+	}
+
+	report := integrationCheckReport{Schema: "mirage.integration-check/v1"}
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		return fmt.Errorf("locate user cache: %w", err)
@@ -209,11 +224,313 @@ func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := checkIntegrationPreview(ctx, runMCPProposalContext, cache); err != nil {
-		return fmt.Errorf("plugin preview check failed: %w; see docs/agent-harnesses.md", err)
+
+	if err := checkIntegrationMCP(ctx, cache); err != nil {
+		report.Error = err.Error()
+		_ = writeIntegrationCheckReport(stdout, *jsonOutput, report)
+		return fmt.Errorf("MCP integration check failed: %w", err)
 	}
-	_, err = fmt.Fprintln(stdout, "PLUGIN PREVIEW READY\nMirage verified a model-neutral preview without changing the scratch file.\nNo Docker, Ollama or model credentials required.\nRestart your agent and ask: Use Mirage to preview an edit to this file.\nAgent registration and apply are not tested by this check.")
-	return err
+	report.MCPStdioReady = true
+	report.CapabilitiesReady = true
+	report.ProposalPreviewReady = true
+	report.ScratchWorkspaceUnchanged = true
+
+	if *agent != "" {
+		registrations, err := checkAgentRegistrations(ctx, *agent)
+		report.AgentRegistrations = registrations
+		if err != nil {
+			report.Error = err.Error()
+			_ = writeIntegrationCheckReport(stdout, *jsonOutput, report)
+			return err
+		}
+	}
+	return writeIntegrationCheckReport(stdout, *jsonOutput, report)
+}
+
+type integrationCheckReport struct {
+	Schema                    string              `json:"schema"`
+	MCPStdioReady             bool                `json:"mcp_stdio_ready"`
+	CapabilitiesReady         bool                `json:"capabilities_ready"`
+	ProposalPreviewReady      bool                `json:"proposal_preview_ready"`
+	ScratchWorkspaceUnchanged bool                `json:"scratch_workspace_unchanged"`
+	AgentRegistrations        []agentRegistration `json:"agent_registrations,omitempty"`
+	Error                     string              `json:"error,omitempty"`
+}
+
+type agentRegistration struct {
+	Agent      string `json:"agent"`
+	Registered bool   `json:"registered"`
+	Version    string `json:"version,omitempty"`
+}
+
+func writeIntegrationCheckReport(writer io.Writer, jsonOutput bool, report integrationCheckReport) error {
+	if jsonOutput {
+		encoder := json.NewEncoder(writer)
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(report)
+	}
+	fmt.Fprintln(writer, "MIRAGE INTEGRATION CHECK")
+	fmt.Fprintf(writer, "  MCP stdio handshake          %s
+", passFail(report.MCPStdioReady))
+	fmt.Fprintf(writer, "  Capabilities discovery       %s
+", passFail(report.CapabilitiesReady))
+	fmt.Fprintf(writer, "  Model-neutral proposal       %s
+", passFail(report.ProposalPreviewReady))
+	fmt.Fprintf(writer, "  Scratch project unchanged    %s
+", passFail(report.ScratchWorkspaceUnchanged))
+	fmt.Fprintln(writer, "  Docker / Ollama              NOT REQUIRED")
+	if report.Error != "" {
+		fmt.Fprintf(writer, "
+  Error: %s
+", report.Error)
+	}
+	if len(report.AgentRegistrations) == 0 {
+		fmt.Fprintln(writer, "  Agent plugin registration    NOT CHECKED")
+	} else {
+		for _, registration := range report.AgentRegistrations {
+			fmt.Fprintf(writer, "  %-28s %s", strings.ToUpper(registration.Agent)+" plugin", passFail(registration.Registered))
+			if registration.Version != "" {
+				fmt.Fprintf(writer, " (version %s)", registration.Version)
+			}
+			fmt.Fprintln(writer)
+		}
+	}
+	if report.MCPStdioReady && report.Error == "" {
+		fmt.Fprintln(writer, "
+FIRST PREVIEW")
+		fmt.Fprintln(writer, "  1. Restart the coding agent so it reloads its plugin configuration.")
+		fmt.Fprintln(writer, "  2. Open the project you want to work in.")
+		fmt.Fprintln(writer, "  3. Ask the agent:")
+		fmt.Fprintln(writer, "     Use Mirage for this edit. Read README.md, propose one small useful improvement")
+		fmt.Fprintln(writer, "     through mirage_preview_proposal, show me the exact diff, and wait for my")
+		fmt.Fprintln(writer, "     approval. Do not use native write tools for this edit.")
+		fmt.Fprintln(writer, "  4. After approving, inspect the result with: git diff -- README.md")
+		fmt.Fprintln(writer, "
+SECURITY BOUNDARY")
+		fmt.Fprintln(writer, "  This cooperative plugin controls edits routed through Mirage. It does not")
+		fmt.Fprintln(writer, "  sandbox the agent or intercept its independent native write tools and shell.")
+	}
+	return nil
+}
+
+// checkIntegrationMCP launches the installed executable as a real stdio MCP
+// server and verifies discovery, capabilities, and a preview against a scratch
+// file. The preview is never applied.
+func checkIntegrationMCP(ctx context.Context, scratchParent string) (returnErr error) {
+	root, err := os.MkdirTemp(scratchParent, "mirage-check-")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		returnErr = errors.Join(returnErr, os.RemoveAll(root))
+	}()
+	const before = "Mirage preview check: before
+"
+	const after = "Mirage preview check: after
+"
+	target := filepath.Join(root, "check.txt")
+	if err := os.WriteFile(target, []byte(before), 0o600); err != nil {
+		return err
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("locate Mirage executable: %w", err)
+	}
+	command := exec.CommandContext(ctx, executable, "mcp", "--workspace", root)
+	client := mcp.NewClient(&mcp.Implementation{Name: "mirage-first-run-check", Version: "1"}, nil)
+	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: command}, nil)
+	if err != nil {
+		return fmt.Errorf("start MCP stdio server: %w", err)
+	}
+	defer func() {
+		_ = session.Close()
+	}()
+	return checkMCPPreview(ctx, session, root, before, after)
+}
+
+func checkMCPPreview(ctx context.Context, session *mcp.ClientSession, workspace, before, after string) error {
+	tools, err := session.ListTools(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("list MCP tools: %w", err)
+	}
+	available := make(map[string]bool, len(tools.Tools))
+	for _, tool := range tools.Tools {
+		available[tool.Name] = true
+	}
+	for _, required := range []string{"mirage_capabilities", "mirage_preview_proposal", "mirage_apply_proposal"} {
+		if !available[required] {
+			return fmt.Errorf("MCP server does not expose required tool %q", required)
+		}
+	}
+
+	capabilityResult, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "mirage_capabilities", Arguments: map[string]any{},
+	})
+	if err != nil {
+		return fmt.Errorf("call mirage_capabilities: %w", err)
+	}
+	if capabilityResult.IsError {
+		return fmt.Errorf("mirage_capabilities returned an error: %s", mcpResultText(capabilityResult))
+	}
+	capabilityJSON, err := json.Marshal(capabilityResult.StructuredContent)
+	if err != nil {
+		return fmt.Errorf("encode MCP capabilities: %w", err)
+	}
+	var capabilities integrationCapabilities
+	if err := json.Unmarshal(capabilityJSON, &capabilities); err != nil {
+		return fmt.Errorf("decode MCP capabilities: %w", err)
+	}
+	if capabilities.Schema != "mirage.integration-capabilities/v1" ||
+		capabilities.Mode != "cooperative-proposal" ||
+		!capabilities.MCPApplyAvailable ||
+		capabilities.Workspace != workspace ||
+		capabilities.MaxFiles != 1 ||
+		capabilities.RequiresLocalModel ||
+		capabilities.RequiresDocker ||
+		capabilities.Interception ||
+		capabilities.ExternalAgentSandboxed {
+		return errors.New("MCP capabilities do not match the documented cooperative proposal mode")
+	}
+
+	previewResult, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "mirage_preview_proposal",
+		Arguments: map[string]any{"file": "check.txt", "content": after},
+	})
+	if err != nil {
+		return fmt.Errorf("call mirage_preview_proposal: %w", err)
+	}
+	if previewResult.IsError {
+		return fmt.Errorf("mirage_preview_proposal returned an error: %s", mcpResultText(previewResult))
+	}
+	previewJSON, err := json.Marshal(previewResult.StructuredContent)
+	if err != nil {
+		return fmt.Errorf("encode MCP preview: %w", err)
+	}
+	var proposal proposalResult
+	if err := json.Unmarshal(previewJSON, &proposal); err != nil {
+		return fmt.Errorf("decode MCP preview: %w", err)
+	}
+	wantBefore := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(before)))
+	wantAfter := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(after)))
+	if proposal.Schema != "mirage.external-proposal/v1" ||
+		proposal.Outcome != "PREVIEW" ||
+		proposal.Preview.Schema != "mirage.edit-preview/v1" ||
+		proposal.Preview.Workspace != workspace ||
+		proposal.Preview.File != "check.txt" ||
+		proposal.Preview.BeforeSHA256 != wantBefore ||
+		proposal.Preview.AfterSHA256 != wantAfter ||
+		!validSHA256Digest(proposal.Preview.PlanHash) ||
+		proposal.Preview.Diff == "" {
+		return errors.New("MCP proposal preview returned unexpected workspace, outcome, diff, or content digests")
+	}
+	actual, err := os.ReadFile(filepath.Join(workspace, "check.txt"))
+	if err != nil {
+		return fmt.Errorf("verify scratch project after preview: %w", err)
+	}
+	if string(actual) != before {
+		return errors.New("MCP proposal preview changed the scratch project")
+	}
+	return nil
+}
+
+func mcpResultText(result *mcp.CallToolResult) string {
+	if result == nil || len(result.Content) == 0 {
+		return "no error details"
+	}
+	if text, ok := result.Content[0].(*mcp.TextContent); ok {
+		return text.Text
+	}
+	return "non-text error details"
+}
+
+func checkAgentRegistrations(ctx context.Context, requested string) ([]agentRegistration, error) {
+	names := []string{requested}
+	if requested == "auto" {
+		names = []string{"codex", "claude", "opencode"}
+	}
+	registrations := make([]agentRegistration, 0, len(names))
+	var failures []string
+	for _, name := range names {
+		executable, err := exec.LookPath(name)
+		if err != nil {
+			if requested == "auto" {
+				continue
+			}
+			return registrations, fmt.Errorf("%s CLI was not found in PATH; install it, then rerun 'mirage check --agent %s'", name, name)
+		}
+		var args []string
+		switch name {
+		case "codex":
+			args = []string{"plugin", "list", "--marketplace", "mirage-marketplace", "--json"}
+		case "claude", "opencode":
+			args = []string{"plugin", "list"}
+		default:
+			return registrations, fmt.Errorf("unsupported coding-agent CLI %q", name)
+		}
+		command := exec.CommandContext(ctx, executable, args...)
+		output, err := command.CombinedOutput()
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("could not inspect %s plugin registration: %v: %s", name, err, strings.TrimSpace(string(output))))
+			continue
+		}
+		registered, version, err := parseAgentPluginRegistration(name, output)
+		if err != nil {
+			failures = append(failures, err.Error())
+			continue
+		}
+		registrations = append(registrations, agentRegistration{Agent: name, Registered: registered, Version: version})
+		if !registered {
+			failures = append(failures, fmt.Sprintf("MIRAGE plugin is not registered in %s; rerun the Mirage installer for %s, then restart the app", name, name))
+		}
+	}
+	if len(registrations) == 0 && len(failures) == 0 {
+		return registrations, errors.New("no supported coding-agent CLI was found; install Codex, Claude Code, or OpenCode, or configure another MCP client manually")
+	}
+	if len(failures) > 0 {
+		return registrations, errors.New(strings.Join(failures, "
+"))
+	}
+	return registrations, nil
+}
+
+func parseAgentPluginRegistration(agent string, output []byte) (bool, string, error) {
+	switch agent {
+	case "codex":
+		var response struct {
+			Installed []struct {
+				PluginID string `json:"pluginId"`
+				Version  string `json:"version"`
+			} `json:"installed"`
+		}
+		if err := json.Unmarshal(output, &response); err != nil {
+			return false, "", fmt.Errorf("could not parse Codex plugin inventory: %w", err)
+		}
+		for _, plugin := range response.Installed {
+			if plugin.PluginID == "mirage@mirage-marketplace" {
+				return true, plugin.Version, nil
+			}
+		}
+		return false, "", nil
+	case "claude":
+		if strings.Contains(string(output), "mirage@mirage-marketplace") {
+			return true, "", nil
+		}
+		return false, "", nil
+	case "opencode":
+		for _, line := range strings.Split(string(output), "
+") {
+			fields := strings.Fields(line)
+			if len(fields) >= 3 && fields[0] == "mirage" {
+				source := strings.Join(fields[2:], " ")
+				if strings.Contains(source, "MrGray17/Mirage") && strings.Contains(source, "integrations/opencode-plugin") {
+					return true, "", nil
+				}
+			}
+		}
+		return false, "", nil
+	default:
+		return false, "", fmt.Errorf("unsupported coding-agent CLI %q", agent)
+	}
 }
 
 func checkIntegrationPreview(ctx context.Context, runner mcpProposalRunner, scratchParent string) (returnErr error) {

@@ -146,3 +146,125 @@ func TestIntegrationCheckIsPreviewOnlyAndCleansScratch(t *testing.T) {
 		})
 	}
 }
+
+
+func TestMCPFirstRunCheckExercisesCapabilitiesAndPreviewWithoutMutation(t *testing.T) {
+	workspace := t.TempDir()
+	const before = "before\n"
+	const after = "after\n"
+	if err := os.WriteFile(filepath.Join(workspace, "check.txt"), []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	beforeDigest := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(before)))
+	afterDigest := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(after)))
+	proposalRunner := func(_ context.Context, args []string, input io.Reader, output, _ io.Writer) error {
+		if !reflect.DeepEqual(args, []string{"propose", "--workspace", workspace}) {
+			t.Fatalf("proposal args = %#v", args)
+		}
+		var request proposalRequest
+		if err := json.NewDecoder(input).Decode(&request); err != nil {
+			return err
+		}
+		if request.Mode != "preview" || request.Approved || request.File != "check.txt" || request.Content != after {
+			t.Fatalf("first-run check sent unsafe request: %#v", request)
+		}
+		return json.NewEncoder(output).Encode(proposalResult{
+			Schema: "mirage.external-proposal/v1", Outcome: "PREVIEW", Source: "caller-supplied-content",
+			Preview: editPreviewSummary{
+				Schema: "mirage.edit-preview/v1", Workspace: workspace, File: "check.txt",
+				BeforeSHA256: beforeDigest, AfterSHA256: afterDigest,
+				PlanHash: "sha256:" + strings.Repeat("a", 64), Diff: "verified diff",
+			},
+		})
+	}
+	server := newMirageMCPServerForMode(
+		func(context.Context, []string, io.Writer, io.Writer) error { return nil },
+		proposalRunner, workspace, false,
+	)
+	session := connectMCPTestClient(t, server)
+	if err := checkMCPPreview(context.Background(), session, workspace, before, after); err != nil {
+		t.Fatal(err)
+	}
+	actual, err := os.ReadFile(filepath.Join(workspace, "check.txt"))
+	if err != nil || string(actual) != before {
+		t.Fatalf("scratch file changed: %q %v", actual, err)
+	}
+}
+
+func TestMCPFirstRunCheckRejectsMutationDuringPreview(t *testing.T) {
+	workspace := t.TempDir()
+	const before = "before\n"
+	const after = "after\n"
+	target := filepath.Join(workspace, "check.txt")
+	if err := os.WriteFile(target, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	beforeDigest := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(before)))
+	afterDigest := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(after)))
+	proposalRunner := func(_ context.Context, _ []string, input io.Reader, output, _ io.Writer) error {
+		var request proposalRequest
+		if err := json.NewDecoder(input).Decode(&request); err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, []byte(after), 0o600); err != nil {
+			return err
+		}
+		return json.NewEncoder(output).Encode(proposalResult{
+			Schema: "mirage.external-proposal/v1", Outcome: "PREVIEW", Source: "caller-supplied-content",
+			Preview: editPreviewSummary{
+				Schema: "mirage.edit-preview/v1", Workspace: workspace, File: "check.txt",
+				BeforeSHA256: beforeDigest, AfterSHA256: afterDigest,
+				PlanHash: "sha256:" + strings.Repeat("a", 64), Diff: "verified diff",
+			},
+		})
+	}
+	server := newMirageMCPServerForMode(
+		func(context.Context, []string, io.Writer, io.Writer) error { return nil },
+		proposalRunner, workspace, false,
+	)
+	session := connectMCPTestClient(t, server)
+	if err := checkMCPPreview(context.Background(), session, workspace, before, after); err == nil || !strings.Contains(err.Error(), "changed the scratch project") {
+		t.Fatalf("check accepted a mutating preview: %v", err)
+	}
+}
+
+func TestParseAgentPluginRegistration(t *testing.T) {
+	tests := []struct {
+		name       string
+		agent      string
+		output     string
+		registered bool
+		version    string
+		wantErr    bool
+	}{
+		{name: "codex installed", agent: "codex", output: "{\"installed\":[{\"pluginId\":\"mirage@mirage-marketplace\",\"version\":\"1.4.4\"}]}", registered: true, version: "1.4.4"},
+		{name: "codex missing", agent: "codex", output: "{\"installed\":[]}"},
+		{name: "claude installed", agent: "claude", output: "mirage@mirage-marketplace (enabled)", registered: true},
+		{name: "claude missing", agent: "claude", output: "No plugins installed"},
+		{name: "opencode installed", agent: "opencode", output: "mirage enabled github:MrGray17/Mirage#v1.4.4::path:integrations/opencode-plugin", registered: true},
+		{name: "opencode unrelated", agent: "opencode", output: "mirage enabled local", registered: false},
+		{name: "bad codex json", agent: "codex", output: "not json", wantErr: true},
+		{name: "unknown", agent: "cursor", output: "mirage", wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			registered, version, err := parseAgentPluginRegistration(test.agent, []byte(test.output))
+			if (err != nil) != test.wantErr || registered != test.registered || version != test.version {
+				t.Fatalf("registered=%t version=%q err=%v", registered, version, err)
+			}
+		})
+	}
+}
+
+func TestIntegrationCheckHelpAndAgentValidation(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if err := runIntegrationCheck([]string{"--help"}, &stdout, &stderr); err != nil ||
+		!strings.Contains(stdout.String(), "--agent codex|claude|opencode|auto") ||
+		!strings.Contains(stdout.String(), "real MCP stdio handshake") {
+		t.Fatalf("check help = %q err=%v", stdout.String(), err)
+	}
+	stdout.Reset()
+	if err := runIntegrationCheck([]string{"--agent", "cursor"}, &stdout, &stderr); err == nil {
+		t.Fatal("unknown agent was accepted")
+	}
+}
