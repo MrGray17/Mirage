@@ -25,7 +25,7 @@ Mirage binaries and installs the native plugin for any detected Codex, Claude
 Code, or OpenCode 2 CLI. Open a new terminal and restart your coding agent
 afterward.
 
-**Linux or WSL Bash:**
+**Linux (including WSL when your coding agent also runs inside WSL):**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.4/scripts/install-plugin.sh | bash
@@ -37,18 +37,18 @@ curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.4/scripts/inst
 irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.4.4/scripts/install-plugin.ps1 | iex
 ```
 
-Then ask your coding agent: **“Use Mirage to preview an edit to this file.”** It uses the
-model already selected in that agent. The installers also accept a specific
-harness (`--only claude` on Bash or `-Only claude` in PowerShell) when you run
-the downloaded script directly.
+**Windows desktop agents:** use the PowerShell installer above. It installs a native Windows frontend and a matching WSL2 backend. Do not use the Linux-only installer from WSL when your agent runs as a Windows desktop application.
+
+After installation, restart the coding agent and open a Git repository. Ask it:
+
+> Use Mirage for this edit. Read README.md, propose one small useful improvement through mirage_preview_proposal, show me the exact diff, and wait for my approval. Do not use native write tools for this edit.
+
+The agent uses its existing model. Review the diff before approving; afterward verify the actual change with `git diff -- README.md`. The installers also accept a specific harness (`--only claude` on Bash or `-Only claude` in PowerShell) when you run the downloaded script directly.
 Cursor and other MCP clients can run `mirage mcp`; see the
 [agent integration guide](docs/agent-harnesses.md). Mirage's security backend currently
 supports Linux and Windows with WSL2; macOS needs a supported Linux host.
 
-On builds with `mirage check`, run it to verify the plugin preview runtime
-without Docker, Ollama, a model API key, or changes to your project. It does not
-verify that your agent loaded the plugin. If the agent cannot find Mirage,
-restart it and see the [troubleshooting guide](docs/agent-harnesses.md#troubleshooting).
+`mirage check` verifies the model-neutral preview path in a private scratch project without Docker, Ollama, a model API key, or changes to your project. The enhanced check in the current development build exercises the actual MCP stdio handshake, tool discovery, capabilities, and preview round trip. It does not prove that a GUI agent has loaded the plugin: restart the app and confirm its tool list includes `mirage_capabilities`. The enhanced build also supports `mirage check --agent auto` to verify plugin registration in detected Codex, Claude Code, and OpenCode CLIs. If the agent cannot find Mirage, see the [troubleshooting guide](docs/agent-harnesses.md#troubleshooting).
 
 For a shell-capable agent without a native Mirage plugin, install the portable
 skill after the Mirage installer:

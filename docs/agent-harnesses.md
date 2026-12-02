@@ -20,6 +20,36 @@ mirage doctor
 `EDIT READY` reports readiness for the local Qwen path. It is not required for
 the proposal tools.
 
+## First five minutes
+
+The shortest path uses the model already selected in your coding agent. Mirage's
+model-neutral proposal workflow does not need Docker, Ollama, a provider API key,
+or a second model.
+
+1. Install Mirage with the one-command installer linked from the README.
+2. Run mirage check. On the enhanced build, this starts the real stdio MCP
+   server, lists its tools, reads its capabilities, previews a harmless change
+   in a private scratch project, and confirms that the scratch file stayed
+   unchanged. It does not apply the preview.
+3. If you use Codex, Claude Code, or OpenCode, the enhanced build can also
+   verify the CLI's plugin registration:
+   mirage check --agent codex, mirage check --agent claude,
+   mirage check --agent opencode, or mirage check --agent auto.
+   This checks the CLI's registration inventory; it cannot prove that an
+   already-running GUI process has reloaded the plugin.
+4. Restart the agent, open a Git repository, and ask:
+
+   > Use Mirage for this edit. Read README.md, propose one small useful improvement through mirage_preview_proposal, show me the exact diff, and wait for my approval. Do not use native write tools for this edit.
+
+5. Review the exact diff. Approve only if it is correct. Then inspect the
+   resulting project with git diff -- README.md.
+
+A successful local check proves the installed Mirage binary can speak MCP and
+perform a no-write preview. It does not prove a particular agent client loaded
+the plugin, nor does it make the agent itself sandboxed. The cooperative plugin
+controls only writes routed through Mirage; independent native write tools and
+shell commands remain outside that boundary.
+
 ## Install a plugin
 
 The shortest setup is the [one-command installer](../README.md#install-in-one-command),
