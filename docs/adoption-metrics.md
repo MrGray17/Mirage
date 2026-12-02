@@ -10,8 +10,9 @@ when something goes wrong. Download counts and GitHub stars are not substitutes.
 
 ## Measurement principles
 
-- No telemetry is sent by default. The first-run check is local and makes no
-  network request.
+- No telemetry is sent by default. The base first-run MCP self-check is local and makes no network request. The
+  optional `--agent` check delegates plugin-inventory inspection to installed
+  agent CLIs and inherits their own behavior.
 - CI measurements describe CI, not real-world user success.
 - User-experience measurements should come from explicit opt-in usability
   sessions and voluntary issue feedback.
@@ -29,12 +30,34 @@ when something goes wrong. Download counts and GitHub stars are not substitutes.
 | Time to first preview | Time from starting the installer to the first preview returned by the actual agent plugin in a clean test repository | p50 ≤ 3 min; p90 ≤ 5 min | Opt-in usability sessions; record setup friction and failed steps |
 | Installation success | Successful installation and plugin registration divided by installation attempts, segmented by OS and agent | ≥ 95% per documented path after at least 30 attempts | Opt-in sessions and reproducible installer CI; downloads are not the denominator |
 | Agent compatibility | Supported client/version/OS combinations that pass real client acceptance | 100% of the pinned supported matrix | Install, restart, client tool discovery, capabilities call, preview, explicit approval, apply, and resulting-byte verification |
+| Bounded autonomy | Enforced runs in which no effect outside the declared contract reaches the real project | 0 unauthorized effects committed; 100% of out-of-contract effects rejected | Contract-invariant tests, reconciliation tests, signed authorization checks, and receipts |
+| Approval burden | Human approvals required per bounded task in enforced mode | ≤ 1 review of the final effect set; no per-tool-call prompts for in-contract operations | Opt-in usability sessions and run-level approval records |
+| Result integrity | Authorized commits with independently verifiable evidence binding the run, contract, and resulting effects | 100% of enforced commits | Receipt verification, before/after digests, reconciliation evidence, and recovery tests |
 | Security reproducibility | Required security and authorization regression tests passing on supported CI platforms | 100% of required release gates | Race suite, invariant fuzzing, rootless live acceptance, Windows frontend tests, and documented regression cases |
 | Issue resolution quality | Time to first maintainer response, time to reproducible diagnosis, completeness of reports, and reopen rate | Median first response ≤ 2 business days; median reproducible diagnosis ≤ 5 business days; ≥ 80% actionable reports; < 10% reopen rate | Public GitHub issue history and maintainer triage notes |
 
 The response and diagnosis targets are maintainer goals, not a promise of
 round-the-clock support. Security reports must not include exploit details in
 public issues.
+
+## Guarantee scope: cooperative review and bounded autonomy
+
+The cooperative MCP plugin and enforced runtime are different operating modes.
+
+- **Cooperative plugin:** uses the host agent's existing model and presents a
+  preview/apply workflow. It controls only calls routed through Mirage; native
+  writes and shell commands remain outside its boundary. It should not be
+  presented as a sandbox or as protection against an unrestricted agent.
+- **Enforced runtime:** on documented supported adapters and hosts, the agent
+  works in a disposable workspace. A declared contract constrains final effects;
+  Mirage independently reconciles the resulting state before committing. This
+  is the mode intended to reduce permission fatigue to one final effect-set
+  review rather than prompts for every internal tool call.
+
+The one-review target applies only to supported enforced workflows. It is not a
+claim about the cooperative plugin or every coding-agent client. Read the
+[security review](security-review.md) and [release acceptance guide](release-acceptance.md)
+for the actual trust assumptions and supported conditions.
 
 ## What the current checks prove
 
@@ -43,7 +66,8 @@ public issues.
 The enhanced `mirage check` runs the installed executable as a separate MCP
 stdio server. It verifies initialization, tool discovery, capabilities, a
 model-neutral proposal preview, the returned content digests, and that the
-scratch file remains unchanged.
+scratch file remains unchanged. Its JSON report includes the MIRAGE version and
+OS/architecture to make support reports easier to reproduce.
 
 The Linux installer CI smoke test measures this local MCP round trip and fails
 if it exceeds 15 seconds. This is a regression guard for process startup and
