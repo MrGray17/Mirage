@@ -1,4 +1,4 @@
-# Use Mirage from any coding-agent harness
+# Connect coding-agent harnesses to Mirage
 
 Mirage exposes a local Model Context Protocol server over stdio. It uses the
 same installed `mirage` executable and the same Windows-to-WSL backend as the
@@ -19,6 +19,57 @@ mirage doctor
 
 `EDIT READY` reports readiness for the local Qwen path. It is not required for
 the proposal tools.
+
+## First five minutes
+
+The shortest path uses the model already selected in your coding agent. Mirage's
+model-neutral proposal workflow does not need Docker, Ollama, a provider API key,
+or a second model.
+
+1. Install Mirage with the one-command installer linked from the README.
+2. Run mirage check. On the enhanced build, this starts the real stdio MCP
+   server, lists its tools, reads its capabilities, previews a harmless change
+   in a private scratch project, and confirms that the scratch file stayed
+   unchanged. It does not apply the preview.
+3. If you use Codex, Claude Code, or OpenCode, the enhanced build can also
+   verify the CLI's plugin registration:
+   mirage check --agent codex, mirage check --agent claude,
+   mirage check --agent opencode, or mirage check --agent auto.
+   The check requires an enabled Mirage entry and a reported version; use `--plugin-version VERSION` to require an exact release. It cannot prove that an
+   already-running GUI process has reloaded the plugin.
+4. Restart the agent, open a Git repository, and ask:
+
+   > Use Mirage for this edit. Pick one small existing text file in this repository, propose one useful improvement through mirage_preview_proposal, show me the exact diff, and wait for my approval. Do not use native write tools for this edit.
+
+5. Review the exact diff. Approve only if it is correct. Then inspect the
+   resulting project with git diff -- path/to/file (substitute the actual file path).
+
+A successful local check proves the installed Mirage binary can speak MCP and
+perform a no-write preview. It does not prove a particular agent client loaded
+the plugin, nor does it make the agent itself sandboxed. The cooperative plugin
+controls only writes routed through Mirage; independent native write tools and
+shell commands remain outside that boundary.
+
+## Compatibility status
+
+| Harness | Integration available | Current evidence | Compatibility status |
+|---|---|---|---|
+| Codex | Native plugin and installer | Plugin inventory check plus MCP stdio protocol tests; no automated live Codex tool invocation in CI | Registration-checkable; end-to-end not yet verified |
+| Claude Code | Native plugin and installer | Plugin inventory check plus MCP stdio protocol tests; no automated live Claude Code tool invocation in CI | Registration-checkable; end-to-end not yet verified |
+| OpenCode | Native plugin and installer | Plugin inventory check plus MCP stdio protocol tests; no automated live OpenCode tool invocation in CI | Registration-checkable; end-to-end not yet verified |
+| Cursor | Manual MCP configuration | Configuration example only; no real Cursor client round trip | Experimental |
+| Other MCP clients | Manual stdio configuration | Protocol behavior is tested with the MCP SDK, not with every host client | Client compatibility unverified |
+
+The enhanced `mirage check --agent` command inspects the installed CLI's plugin
+inventory. A successful result means **registered**, not **verified**. A client
+becomes verified only after a pinned real-client acceptance test confirms that
+the application loads the plugin, discovers Mirage tools, performs a preview,
+waits for explicit approval, applies the exact approved content, and produces
+the expected bytes in a disposable repository.
+
+Do not describe all MCP-compatible clients as supported merely because they can
+launch a stdio process. Configuration, plugin registration, and end-to-end
+client compatibility are separate claims.
 
 ## Install a plugin
 
@@ -238,6 +289,23 @@ paths to the receipt and verified Observatory.
 ### `mirage_verify_receipt`
 
 Read-only independent verification of one receipt path.
+
+## Cooperative review versus bounded autonomy
+
+The plugin path in this guide is the **cooperative MCP integration**. It is
+designed to make reviewable edits easy with the model the developer already
+uses. It controls only operations routed through Mirage; it does not intercept
+native file writes, shell commands, or other independent agent capabilities.
+A user approval in this mode is not an independent security boundary against an
+unrestricted agent.
+
+For low-prompt autonomous execution, use the **enforced runtime** on a supported
+host and adapter. The agent works in a disposable workspace; a declared
+contract bounds the effects that may reach the real project; Mirage independently
+reconciles the final state and commits only authorized effects. The intended
+experience is one review of the final effect set, not approval prompts for every
+internal tool call. This guarantee applies only to the documented runtime,
+adapter, and host assumptions.
 
 ## Security boundary
 

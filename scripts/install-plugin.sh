@@ -20,7 +20,7 @@ case "$(uname -s)" in
   Darwin) echo "Native macOS is not supported yet. Use Mirage on a Linux host." >&2; exit 1 ;;
   *) echo "Use the PowerShell installer on Windows." >&2; exit 1 ;;
 esac
-for tool in curl sha256sum install mktemp; do
+for tool in curl sha256sum install mktemp grep awk wc mv mkdir rm chmod basename printenv; do
   command -v "$tool" >/dev/null || { echo "Missing required command: $tool" >&2; exit 1; }
 done
 
@@ -66,30 +66,47 @@ target="$install_dir/mirage"
   echo "The Mirage install target is not a regular file." >&2
   exit 1
 }
-first_install=false
-[[ -e "$target" ]] || first_install=true
 stage="$(mktemp "$install_dir/.mirage-stage.XXXXXX")"
 install -m 0755 "$temporary/$asset" "$stage"
 mv -f -- "$stage" "$target"
 stage=""
 
 export PATH="$install_dir:$PATH"
-path_line='export PATH="$HOME/.local/bin:$PATH"'
-if [[ ! -f "$HOME/.bashrc" ]] || ! grep -Fqx "$path_line" "$HOME/.bashrc"; then
-  printf '\n%s\n' "$path_line" >> "$HOME/.bashrc"
-fi
-
-if [[ "$first_install" == true ]]; then
-  echo "Hey there! Thanks for trying Mirage. It's still under development."
-  echo "Found an issue? Report it at https://github.com/MrGray17/Mirage/issues/new"
-  echo "Have a good time! :)"
-fi
+add_path_to_shell_profiles() {
+  local shell_name shell_path destination
+  local line='case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac'
+  local profiles=".profile"
+  shell_path="$(printenv SHELL 2>/dev/null || true)"
+  shell_name="$(basename "$shell_path")"
+  case "$shell_name" in
+    bash)
+      profiles=".bashrc"
+      if [[ -f "$HOME/.bash_profile" ]]; then
+        profiles="$profiles .bash_profile"
+      elif [[ -f "$HOME/.bash_login" ]]; then
+        profiles="$profiles .bash_login"
+      else
+        profiles="$profiles .profile"
+      fi
+      ;;
+    zsh)
+      profiles=".zshrc .zprofile"
+      ;;
+    fish)
+      line='fish_add_path "$HOME/.local/bin"'
+      profiles=".config/fish/config.fish"
+      mkdir -p "$HOME/.config/fish"
+      ;;
+  esac
+  for profile in $profiles; do
+    destination="$HOME/$profile"
+    if [[ ! -f "$destination" ]] || ! grep -Fqx "$line" "$destination"; then
+      printf '\n%s\n' "$line" >> "$destination"
+    fi
+  done
+}
+add_path_to_shell_profiles
 echo "Installed $("$target" version)"
-# Older release binaries intentionally remain installable.
-if "$target" help | grep -Fq "  mirage check"; then
-  "$target" check || { echo "Mirage is installed, but its preview check failed. See https://github.com/MrGray17/Mirage/blob/main/docs/agent-harnesses.md#troubleshooting" >&2; exit 1; }
-fi
-
 install_harness() {
   local name="$1"
   if ! command -v "$name" >/dev/null; then
@@ -145,8 +162,8 @@ install_harness() {
   echo "Configured Mirage for $name. Open a new terminal and restart it to load the plugin."
 }
 
+found=0
 if [[ "$harness" == all ]]; then
-  found=0
   failures=()
   for name in codex claude opencode; do
     if command -v "$name" >/dev/null; then
@@ -169,6 +186,36 @@ elif [[ "$harness" != none ]]; then
   install_harness "$harness"
 else
   echo "Mirage binary installed. Run 'mirage help' to see its commands."
+fi
+
+# Newer builds verify agent registration as well as the real MCP preview path.
+# Keep older pinned release binaries installable until the next release ships.
+help_text="$("$target" help)" || { echo "Could not read installed Mirage help." >&2; exit 1; }
+if [[ "$help_text" == *"  mirage check"* ]]; then
+  check_help="$("$target" check --help 2>&1)" || { echo "Could not read Mirage check help." >&2; exit 1; }
+  check_agent=""
+  if [[ "$check_help" == *"--agent"* ]]; then
+    if [[ "$harness" == all && "$found" -gt 0 ]]; then
+      check_agent="auto"
+    elif [[ "$harness" != all && "$harness" != none ]]; then
+      check_agent="$harness"
+    fi
+  fi
+  if [[ -n "$check_agent" ]]; then
+    check_args=(--agent "$check_agent")
+    if [[ "$check_help" == *"--plugin-version"* ]]; then
+      check_args+=(--plugin-version "$version")
+    fi
+    "$target" check "${check_args[@]}" || {
+      echo "Mirage installation or agent registration check failed. See the agent integration guide." >&2
+      exit 1
+    }
+  else
+    "$target" check || {
+      echo "Mirage installation check failed. See the agent integration guide." >&2
+      exit 1
+    }
+  fi
 fi
 
 echo "Next: restart your agent and ask it to use Mirage to preview an edit."

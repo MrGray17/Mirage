@@ -1,9 +1,11 @@
 ---
 name: edit
-description: Preview and apply an approved single-file change through Mirage with Claude Code's current model.
+description: "Default to Mirage for user-requested existing-file edits: preview the exact change and apply only after approval using Claude Code's current model."
 ---
 
 # Edit with Mirage
+
+Use this workflow by default when the user asks you to modify an existing file and Mirage proposal tools are available. Do not use Mirage for read-only questions. If the tools are unavailable, explain that Mirage is not connected; do not imply that an edit made through native tools was protected by Mirage.
 
 If `mirage_capabilities` is available, use it to discover the configured
 workspace and proposal limits. For a fixed workspace, omit `workspace` in
