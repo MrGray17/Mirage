@@ -369,8 +369,19 @@ func configureIntegrationCheckEnvironment(command *exec.Cmd, executionTemp strin
 	// The native backend uses TMPDIR. Windows runs proposals in WSL with
 	// its own Linux temporary root; do not pass a Windows path as TMPDIR.
 	if runtime.GOOS != "windows" {
-		command.Env = append(command.Environ(), "TMPDIR="+executionTemp)
+		command.Env = replaceCommandEnvironment(command.Environ(), "TMPDIR", executionTemp)
 	}
+}
+
+func replaceCommandEnvironment(environment []string, name, value string) []string {
+	prefix := name + "="
+	replaced := make([]string, 0, len(environment)+1)
+	for _, entry := range environment {
+		if !strings.HasPrefix(entry, prefix) {
+			replaced = append(replaced, entry)
+		}
+	}
+	return append(replaced, prefix+value)
 }
 
 func checkMCPPreview(ctx context.Context, session *mcp.ClientSession, workspace, before, after string) error {
