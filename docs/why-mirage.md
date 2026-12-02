@@ -31,6 +31,12 @@ The evidence path is separate:
 
 A receipt explains a run. It does not authorize a change.
 
+## Autonomy without permission fatigue
+
+A useful security design should not turn every low-level tool call into another dialog. Repeated prompts are easy to dismiss, and a user can approve an action without understanding its consequences. For supported enforced workflows, MIRAGE's design goal is to let an agent do bounded work inside a disposable environment, automatically reject effects outside its contract, and ask the developer to review the actual resulting change before it reaches the real project.
+
+This is not a claim that every current integration works this way. Cooperative MCP proposals remain limited to the changes the harness routes through MIRAGE, and each adapter needs its own acceptance tests before stronger claims are made.
+
 ## Where MIRAGE fits
 
 | Layer | Responsibility |

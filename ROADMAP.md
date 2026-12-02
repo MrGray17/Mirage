@@ -19,6 +19,7 @@ These modes must never be presented as equivalent.
 - Close gaps found by security review; keep crash, race, cancellation, and hostile-filesystem regression tests in CI.
 - Validate the actual Windows frontend-to-WSL backend path, not just compilation.
 - Make first-run installation, diagnostics, and the deterministic demo reliable for a new developer.
+- Reduce approval fatigue by reviewing bounded final effects instead of adding prompts to every low-level operation, but only where the runtime can enforce the boundary.
 - Publish precise client compatibility claims backed by real round-trip tests.
 - Establish a maintainable contribution, support, and vulnerability-reporting process.
 
