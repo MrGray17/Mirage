@@ -21,7 +21,7 @@ integration functionality. See the [agent integration guide](docs/agent-harnesse
 ## Install in one command
 
 Run the command for your operating system. It downloads checksum-verified
-Mirage binaries and installs the native plugin for any detected Codex, Claude
+Mirage binaries and installs the native plugin for detected Codex, Claude
 Code, or OpenCode 2 CLI. Open a new terminal and restart your coding agent
 afterward.
 
@@ -46,7 +46,7 @@ Cursor and other MCP clients can run `mirage mcp`; see the
 [agent integration guide](docs/agent-harnesses.md). Mirage's security backend currently
 supports Linux and Windows with WSL2; macOS needs a supported Linux host.
 
-`mirage check` verifies the model-neutral preview path in a private scratch project without Docker, Ollama, a model API key, or changes to your project. The enhanced check in the current development build exercises the actual MCP stdio handshake, tool discovery, capabilities, and preview round trip. It does not prove that a GUI agent has loaded the plugin: restart the app and confirm its tool list includes `mirage_capabilities`. The enhanced build also supports `mirage check --agent auto` to verify plugin registration in detected Codex, Claude Code, and OpenCode CLIs. See [adoption and quality metrics](docs/adoption-metrics.md) for the proposed usability, compatibility, security, and support targets. If the agent cannot find Mirage, see the [troubleshooting guide](docs/agent-harnesses.md#troubleshooting).
+`mirage check` verifies the model-neutral preview path in a private scratch project without Docker, Ollama, a model API key, or changes to your project. The enhanced check in the current development build exercises the actual MCP stdio handshake, tool discovery, capabilities, and preview round trip. The public one-command install commands remain pinned to v1.4.4; that release does not include this enhanced check or the new agent-inventory option. Those changes become available only after a reviewed release is tagged and the installer pins are updated. It does not prove that a GUI agent has loaded the plugin: restart the app and confirm its tool list includes `mirage_capabilities`. The enhanced build also supports `mirage check --agent auto` to verify plugin registration in detected Codex, Claude Code, and OpenCode CLIs. See [adoption and quality metrics](docs/adoption-metrics.md) for the proposed usability, compatibility, security, and support targets. If the agent cannot find Mirage, see the [troubleshooting guide](docs/agent-harnesses.md#troubleshooting).
 
 For a shell-capable agent without a native Mirage plugin, install the portable
 skill after the Mirage installer:
