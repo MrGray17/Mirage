@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = '1.5.0',
+    [string]$Version = '1.5.1',
     [string]$BaselineVersion = '1.4.4',
     [string]$Distribution = 'Ubuntu'
 )

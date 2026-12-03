@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version="${MIRAGE_VERSION:-1.5.0}"
+version="${MIRAGE_VERSION:-1.5.1}"
 harness="all"
 if [[ "${1:-}" == "--only" && $# -eq 2 ]]; then
   harness="$2"
@@ -20,7 +20,7 @@ case "$(uname -s)" in
   Darwin) echo "Native macOS is not supported yet. Use Mirage on a Linux host." >&2; exit 1 ;;
   *) echo "Use the PowerShell installer on Windows." >&2; exit 1 ;;
 esac
-for tool in curl sha256sum install mktemp grep awk wc mv mkdir rm chmod basename printenv; do
+for tool in curl sha256sum install mktemp grep awk wc mv mkdir rm chmod basename printenv sort tr; do
   command -v "$tool" >/dev/null || { echo "Missing required command: $tool" >&2; exit 1; }
 done
 
@@ -155,14 +155,20 @@ install_harness() {
       ;;
     opencode)
       target_plugin="github:MrGray17/Mirage#v${version}::path:integrations/opencode-plugin"
-      current_plugin="$(opencode plugin list 2>/dev/null | awk '$1 == "mirage" { print $3; exit }')"
-      if [[ "$current_plugin" == "$target_plugin" ]]; then
-        echo "OpenCode already has the requested Mirage plugin."
-        return 0
+      # Inventory is populated asynchronously by OpenCode's service. Inspect
+      # persisted configuration without starting that service before upgrading.
+      configured_sources="$(opencode debug config --standalone 2>/dev/null)" || {
+        echo "Could not inspect OpenCode configuration; no plugin changes made." >&2
+        return 1
+      }
+      if [[ ! "$configured_sources" =~ ^[[:space:]]*\[ || ! "$configured_sources" =~ \][[:space:]]*$ ]]; then
+        echo "OpenCode returned an unexpected configuration format; no plugin changes made." >&2
+        return 1
       fi
-      if [[ -n "$current_plugin" ]]; then
+      while IFS= read -r current_plugin; do
+        [[ -n "$current_plugin" ]] || continue
         opencode plugin remove "$current_plugin" || return 1
-      fi
+      done < <(printf '%s\n' "$configured_sources" | grep -oE '"github:MrGray17/Mirage#[A-Za-z0-9._/-]+::path:integrations/opencode-plugin"' | tr -d '"' | sort -u || true)
       opencode plugin add "$target_plugin" || return 1
       ;;
   esac

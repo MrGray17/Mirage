@@ -9,7 +9,7 @@ From a trusted Mirage checkout, run:
 .\scripts\verify-clean-windows-install.ps1
 ```
 
-The test installs published v1.4.4, upgrades to v1.5.0, verifies matching
+The test installs published v1.4.4, upgrades to v1.5.1, verifies matching
 frontend/backend identities and real MCP preview readiness, removes only the
 two test binaries and bridge configuration, reinstalls, and checks MCP again.
 Use `-Version VERSION` to test a subsequent published release. Native coding

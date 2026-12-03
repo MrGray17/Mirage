@@ -60,7 +60,7 @@ shell commands remain outside that boundary.
 | Cursor | Manual MCP configuration | Configuration example only; no real Cursor client round trip | Experimental |
 | Other MCP clients | Manual stdio configuration | Protocol behavior is tested with the MCP SDK, not with every host client | Client compatibility unverified |
 
-These application tests used v1.5.0-beta.1 artifacts. v1.5.0 adds the tested
+These application tests used v1.5.0-beta.1 artifacts. v1.5.1 adds the tested
 OpenCode inventory/startup corrections and a dependency security update. The
 tagged release runs its own source gate; published-asset smoke results are
 recorded in its release notes. See [the audit](release-verification-audit.md).
@@ -83,11 +83,11 @@ which downloads Mirage and configures detected coding agents. To use native
 plugin commands after installing the Mirage executable:
 
 ```text
-Codex:      codex plugin marketplace add MrGray17/Mirage --ref v1.5.0
+Codex:      codex plugin marketplace add MrGray17/Mirage --ref v1.5.1
             codex plugin add mirage@mirage-marketplace
 Claude Code: claude plugin marketplace add MrGray17/Mirage
              claude plugin install mirage@mirage-marketplace
-OpenCode 2: opencode plugin add 'github:MrGray17/Mirage#v1.5.0::path:integrations/opencode-plugin'
+OpenCode 2: opencode plugin add 'github:MrGray17/Mirage#v1.5.1::path:integrations/opencode-plugin'
 ```
 
 Restart the app and ask it to use Mirage to edit one existing file. In Claude
@@ -97,7 +97,7 @@ OpenCode plugin registers that server through its MCP transform. None of the
 plugins bundles the Mirage executable or chooses a model for the user.
 
 Other shell-capable coding agents can install the portable skill with
-`npx skills add MrGray17/Mirage@v1.5.0 --skill mirage -g` after installing Mirage. It
+`npx skills add MrGray17/Mirage@v1.5.1 --skill mirage -g` after installing Mirage. It
 uses the JSON CLI when the harness has no Mirage MCP connection.
 
 ## Connect another harness
