@@ -53,6 +53,7 @@ Usage:
   mirage preview-batch [--workspace DIR] < request.json
   mirage browse-preview <preview.json>
   mirage preview-task --workspace DIR --policy FILE < request.json
+  mirage capture-task --workspace DIR --policy FILE --image DIGEST --helper-image DIGEST --allow-path FILE -- /absolute/command [args]
   mirage task-publication prepare|begin|status|abort|review|authorize|publish|inspect|history|revert-request [options]
   mirage review-batch --workspace DIR --request FILE
   mirage validate-batch --workspace DIR --policy FILE --image DIGEST --helper-image DIGEST -- /absolute/command [args]

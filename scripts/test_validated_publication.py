@@ -111,6 +111,16 @@ def main():
             "write_deny": [], "max_authority_seconds": 600}), encoding="utf-8")
         mirage("attest", "keygen", "--private", private, "--public", public)
         common = ["--workspace", project, "--policy", policy, "--request", request]
+        capture = ["capture-task", "--workspace", project, "--policy", policy,
+                   "--image", image, "--helper-image", helper,
+                   "--allow-path", "a.txt", "--allow-path", "b.txt", "--allow-path", "c.txt"]
+        mirage(*capture, "--", "/bin/sh", "-c", "echo denied > unexpected.txt", ok=False)
+        captured = mirage(*capture, "--", "/bin/sh", "-c",
+                          "printf 'after\\n' > a.txt; rm b.txt; printf 'created\\n' > c.txt")
+        assert json.loads(captured) == json.loads(request.read_bytes())
+        assert (project / "a.txt").read_bytes() == b"before\n"
+        assert (project / "b.txt").read_bytes() == b"delete\n"
+        assert not (project / "c.txt").exists()
         plan.write_bytes(mirage("task-publication", "prepare", *common))
         prepared = json.loads(plan.read_bytes())
         mirage("task-publication", "begin", *common, "--plan", plan, "--ledger", ledger)
