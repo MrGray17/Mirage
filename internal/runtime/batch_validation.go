@@ -186,6 +186,15 @@ func stageValidationCopy(ctx context.Context, disposable string, plan BatchPlan)
 	}
 	defer root.Close()
 	for i, effect := range plan.Effects {
+		// The existing disposable materializer deliberately makes regular
+		// files writable by the numeric sandbox UID, preserving only the
+		// executable bit. Match that representation in the private copy;
+		// never change the original plan or real-workspace mode.
+		if effect.Mode&0o111 != 0 {
+			effect.Mode = 0o777
+		} else {
+			effect.Mode = 0o666
+		}
 		if err := applyBatchEffect(ctx, root, effect, stageName(plan, i)); err != nil {
 			return err
 		}

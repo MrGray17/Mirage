@@ -24,7 +24,9 @@ stale. Tools that write build products inside the project will be rejected;
 configure output in sandbox-local temporary storage. A test process can still
 lie by returning zero; this is an exit and snapshot check, not proof of code
 correctness. The snapshot includes visible untracked files and is not the
-same as an immutable Git tree. Passing evidence is local and not an approval,
+same as an immutable Git tree. The private copy uses the existing sandbox's
+writable mode normalization (0666/0777), retaining the executable bit; the
+original plan and real file modes are unchanged. Passing evidence is local and not an approval,
 signature, or authority to publish. No apply tool is exposed.
 
 Live rootless acceptance of this new workflow and independent review are
