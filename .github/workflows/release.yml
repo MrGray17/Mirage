@@ -105,7 +105,9 @@ jobs:
         shell: bash
         run: |
           args=(--verify-tag)
-          if [[ "$GITHUB_REF_NAME" == "v1.5.0" ]]; then
+          if [[ "$GITHUB_REF_NAME" == "v1.5.1" ]]; then
+            args+=(--notes-file docs/releases/v1.5.1.md)
+          elif [[ "$GITHUB_REF_NAME" == "v1.5.0" ]]; then
             args+=(--notes-file docs/releases/v1.5.0.md)
           elif [[ "$GITHUB_REF_NAME" == "v1.5.0-beta.1" ]]; then
             args+=(--notes-file docs/releases/v1.5.0-beta.1.md)
