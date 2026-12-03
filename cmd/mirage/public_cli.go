@@ -51,6 +51,7 @@ Usage:
   mirage propose [--workspace DIR] < request.json
   mirage preview-batch [--workspace DIR] < request.json
   mirage review-batch --workspace DIR --request FILE
+  mirage validate-batch --workspace DIR --policy FILE --image DIGEST --helper-image DIGEST -- /absolute/command [args]
   mirage inspect-batch --workspace DIR
   mirage resolve-batch --workspace DIR --state before|after
   mirage authorize-batch --workspace DIR --request FILE --key PRIVATE.pem --out APPROVAL.json
