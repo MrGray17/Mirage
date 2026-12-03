@@ -68,6 +68,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runProposal(args[1:], os.Stdin, stdout)
 	case "preview-batch":
 		return runBatchPreview(context.Background(), args[1:], os.Stdin, stdout)
+	case "preview-task":
+		return runTaskPreview(context.Background(), args[1:], os.Stdin, stdout, stderr)
 	case "review-batch":
 		return runReviewBatch(args[1:], stdout, stderr)
 	case "inspect-batch":
