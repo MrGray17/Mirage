@@ -17,15 +17,15 @@ import (
 // BatchValidationReport is local evidence about a disposable copy, never
 // publication authority. It binds the full snapshot, not just a Git tree.
 type BatchValidationReport struct {
-	Schema           string `json:"schema"`
-	Outcome          string `json:"outcome"`
-	PlanHash         string `json:"plan_hash"`
-	PolicyHash       string `json:"policy_hash"`
-	SnapshotHash     string `json:"snapshot_hash"`
-	SandboxIdentity  string `json:"sandbox_identity"`
-	RecipeHash       string `json:"recipe_hash"`
-	ReportHash       string `json:"report_hash"`
-	ApplyAvailable   bool   `json:"apply_available"`
+	Schema          string `json:"schema"`
+	Outcome         string `json:"outcome"`
+	PlanHash        string `json:"plan_hash"`
+	PolicyHash      string `json:"policy_hash"`
+	SnapshotHash    string `json:"snapshot_hash"`
+	SandboxIdentity string `json:"sandbox_identity"`
+	RecipeHash      string `json:"recipe_hash"`
+	ReportHash      string `json:"report_hash"`
+	ApplyAvailable  bool   `json:"apply_available"`
 }
 
 type BatchValidationRecipe struct {

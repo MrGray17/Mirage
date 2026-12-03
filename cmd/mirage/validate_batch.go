@@ -45,16 +45,16 @@ func runValidateBatch(args []string, input io.Reader, stdout, stderr io.Writer) 
 	if err != nil {
 		return err
 	}
-	duration := *timeout
+	resources := make([]string, 0, len(request.Changes))
 	for _, change := range request.Changes {
 		if !validBatchPath(change.File) {
 			return errors.New("invalid validation path")
 		}
-		_, limited, err := policy.Restrict("/workspace/"+change.File, duration)
-		if err != nil {
-			return err
-		}
-		duration = limited
+		resources = append(resources, "/workspace/"+change.File)
+	}
+	_, duration, err := policy.RestrictTask(resources, *timeout)
+	if err != nil {
+		return err
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -64,7 +64,7 @@ func runValidateBatch(args []string, input io.Reader, stdout, stderr io.Writer) 
 	}
 	report, err := hostileruntime.ValidateBatchCopy(ctx, plan, hostileruntime.BatchValidationRecipe{
 		Image: *image, HelperImage: *helper, Command: flags.Args(), Timeout: duration,
-		PolicyHash: policy.ValidationIdentity(),
+		PolicyHash: policy.Identity(),
 	})
 	if err != nil {
 		return err

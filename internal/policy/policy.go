@@ -4,7 +4,6 @@ package policy
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -104,26 +103,6 @@ func Parse(data []byte) (*Policy, error) {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidPolicy, err)
 	}
 	return &Policy{allow: allow, deny: deny, maxAuthority: time.Duration(seconds) * time.Second}, nil
-}
-
-// ValidationIdentity identifies the parsed policy used for local validation evidence.
-func (p *Policy) ValidationIdentity() string {
-	if p == nil {
-		return ""
-	}
-	allow, deny := slices.Clone(p.allow), slices.Clone(p.deny)
-	slices.Sort(allow)
-	slices.Sort(deny)
-	data, err := json.Marshal(struct {
-		Version string   `json:"version"`
-		Allow   []string `json:"write_allow"`
-		Deny    []string `json:"write_deny"`
-		Seconds int64    `json:"max_authority_seconds"`
-	}{Schema, allow, deny, int64(p.maxAuthority / time.Second)})
-	if err != nil {
-		return ""
-	}
-	return fmt.Sprintf("sha256:%x", sha256.Sum256(append([]byte("mirage.task-policy/v1\x00"), data...)))
 }
 
 // Restrict returns an exact intersection of the request and policy, plus

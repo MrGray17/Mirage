@@ -50,6 +50,7 @@ Usage:
   mirage review-proposal --workspace DIR --request FILE
   mirage propose [--workspace DIR] < request.json
   mirage preview-batch [--workspace DIR] < request.json
+  mirage preview-task --workspace DIR --policy FILE < request.json
   mirage review-batch --workspace DIR --request FILE
   mirage validate-batch --workspace DIR --policy FILE --image DIGEST --helper-image DIGEST -- /absolute/command [args]
   mirage inspect-batch --workspace DIR
