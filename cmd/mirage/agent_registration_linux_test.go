@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAgentRegistrationCommandAndVersion(t *testing.T) {
@@ -38,5 +39,32 @@ func TestAgentRegistrationCommandAndVersion(t *testing.T) {
 	}
 	if _, err := checkAgentRegistrations(context.Background(), "codex", "1.4.5"); err == nil || !strings.Contains(err.Error(), "does not match") {
 		t.Fatalf("version mismatch not rejected: %v", err)
+	}
+}
+
+func TestOpenCodeRegistrationWaitsForInventoryAndHonorsCancellation(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "loaded")
+	t.Setenv("MIRAGE_TEST_INVENTORY_MARKER", marker)
+	script := filepath.Join(dir, "opencode")
+	text := "#!/bin/sh\nif test -e \"$MIRAGE_TEST_INVENTORY_MARKER\"; then\n" +
+		"echo 'mirage 5ee0faa github:MrGray17/Mirage#v1.5.0-beta.1::path:integrations/opencode-plugin'\n" +
+		"else\n: > \"$MIRAGE_TEST_INVENTORY_MARKER\"\necho 'No plugins found'\nfi\n"
+	if err := os.WriteFile(script, []byte(text), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	registered, version, err := inspectAgentRegistration(ctx, "opencode", script, nil)
+	if err != nil || !registered || version != "1.5.0-beta.1" {
+		t.Fatalf("delayed inventory: %v %q %v", registered, version, err)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	short, stop := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer stop()
+	if registered, _, err := inspectAgentRegistration(short, "opencode", script, nil); err == nil || registered {
+		t.Fatalf("cancellation: registered=%v err=%v", registered, err)
 	}
 }

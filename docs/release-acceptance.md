@@ -87,6 +87,12 @@ A live provider-backed coding-agent run is a separate acceptance item because it
 
 ## First-run and real-client acceptance
 
+Qualification is per environment. v1.5.0's production target is the Linux amd64
+cooperative MCP workflow. Published binaries for Windows/WSL2 and Linux arm64
+retain the explicit provisional/unverified qualification in the release notes
+until the remaining clean-account/native-hardware gates have evidence. Their
+availability does not mark the steps below as passed.
+
 Before publishing a release that includes the enhanced first-run experience:
 
 1. Update the pinned release version in both one-command installers, README

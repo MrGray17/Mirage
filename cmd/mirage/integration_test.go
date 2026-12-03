@@ -245,6 +245,8 @@ func TestParseAgentPluginRegistration(t *testing.T) {
 		{name: "claude conflicting", agent: "claude", output: "[{\"id\":\"mirage@mirage-marketplace\",\"enabled\":true,\"version\":\"1.4.4\"},{\"id\":\"mirage@mirage-marketplace\",\"enabled\":true,\"version\":\"1.4.5\"}]", wantErr: true},
 		{name: "claude missing", agent: "claude", output: "[]"},
 		{name: "opencode installed", agent: "opencode", output: "mirage enabled github:MrGray17/Mirage#v1.4.4::path:integrations/opencode-plugin", registered: true, version: "1.4.4"},
+		{name: "opencode 2.4.3 real inventory", agent: "opencode", output: "ID VERSION SOURCE\nmirage 5ee0faa github:MrGray17/Mirage#v1.5.0-beta.1::path:integrations/opencode-plugin\n", registered: true, version: "1.5.0-beta.1"},
+		{name: "opencode invalid revision", agent: "opencode", output: "mirage unknown github:MrGray17/Mirage#v1.5.0-beta.1::path:integrations/opencode-plugin"},
 		{name: "opencode disabled", agent: "opencode", output: "mirage disabled github:MrGray17/Mirage#v1.4.4::path:integrations/opencode-plugin"},
 		{name: "opencode unrelated", agent: "opencode", output: "mirage enabled github:other/MrGray17/Mirage#v1.4.4::path:integrations/opencode-plugin"},
 		{name: "bad codex json", agent: "codex", output: "not json", wantErr: true},
@@ -263,6 +265,7 @@ func TestParseAgentPluginRegistration(t *testing.T) {
 func TestIntegrationCheckHelpAndAgentValidation(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if err := runIntegrationCheck([]string{"--help"}, &stdout, &stderr); err != nil ||
+		stderr.Len() != 0 ||
 		!strings.Contains(stdout.String(), "--agent codex|claude|opencode|auto") ||
 		!strings.Contains(stdout.String(), "real MCP stdio handshake") {
 		t.Fatalf("check help = %q err=%v", stdout.String(), err)

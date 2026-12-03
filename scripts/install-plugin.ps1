@@ -2,7 +2,7 @@
 param(
     [ValidateSet('all', 'codex', 'claude', 'opencode', 'none')]
     [string]$Only = 'all',
-    [string]$Version = '1.5.0-beta.1',
+    [string]$Version = '1.5.1',
     [string]$Distribution = ''
 )
 
@@ -220,14 +220,21 @@ function Install-MiragePlugin {
         }
         'opencode' {
             $targetPlugin = "github:MrGray17/Mirage#v${Version}::path:integrations/opencode-plugin"
-            $pluginList = (& opencode plugin list 2>$null) -join "`n"
-            $currentMatch = [regex]::Match($pluginList, '(?m)^mirage\s+\S+\s+(\S+)')
-            $currentPlugin = if ($currentMatch.Success) { $currentMatch.Groups[1].Value } else { '' }
-            if ($currentPlugin -eq $targetPlugin) {
-                Write-Host 'OpenCode already has the requested Mirage plugin.'
-                break
+            # Service inventory can be empty at cold startup. Read persisted
+            # configuration without starting it, and replace every old pin.
+            $configuration = (& opencode debug config --standalone 2>$null) -join "`n"
+            if ($LASTEXITCODE -ne 0 -or -not $configuration) { throw 'Could not inspect OpenCode configuration; no plugin changes made.' }
+            try {
+                if (-not $configuration.TrimStart().StartsWith('[')) { throw 'Unexpected format' }
+                $sources = $configuration | ConvertFrom-Json
+            } catch {
+                # Configuration may contain credentials. Never echo parse input.
+                throw 'Could not parse OpenCode configuration; no plugin changes made.'
             }
-            if ($currentPlugin) {
+            $currentPlugins = @($sources | ForEach-Object { $_.info.plugins } | Where-Object {
+                $_ -is [string] -and $_ -cmatch '^github:MrGray17/Mirage#[A-Za-z0-9._/-]+::path:integrations/opencode-plugin$'
+            } | Sort-Object -Unique)
+            foreach ($currentPlugin in $currentPlugins) {
                 & opencode plugin remove $currentPlugin
                 if ($LASTEXITCODE -ne 0) { throw 'Could not remove the old OpenCode plugin.' }
             }
