@@ -135,6 +135,17 @@ def main():
         assert (project / "a.txt").read_bytes() == b"developer work\n"
         assert not list(ledger.iterdir()), "stale plan spent approval"
         (project / "a.txt").write_bytes(b"before\n")
+        # Restoring bytes does not restore Git's index stat metadata.
+        # Refresh explicitly, then prepare and sign a fresh plan. Never
+        # relax the original exact index binding to make this test pass.
+        git("update-index", "--refresh")
+        index = (project / ".git/index").read_bytes()
+        stale_plan = prepared
+        approval.unlink()
+        plan.write_bytes(mirage("task-publication", "prepare", *common))
+        prepared = json.loads(plan.read_bytes())
+        assert prepared["publication_hash"] != stale_plan["publication_hash"]
+        interactive([*auth, "--approval", approval, *recipe, *command], env=env)
         assert git("show-ref", "--heads") == base + b" refs/heads/main"
         published = json.loads(mirage(*publish, *recipe, *command))
         assert published["outcome"] == "PUBLISHED_OBSERVED"
