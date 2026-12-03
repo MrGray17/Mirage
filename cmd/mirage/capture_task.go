@@ -145,8 +145,8 @@ func captureTask(ctx context.Context, root string, policy *writepolicy.Policy, p
 		return result, err
 	}
 	launcher, err := factory(runtimedocker.AgentConfig{
-		AgentImage: image, HelperImage: helper, ContainerName: "mirage-task-"+disposable.Token()[:16],
-		Workspace:     disposable.Path(), RealWorkspace: disposable.RealWorkspace(),
+		AgentImage: image, HelperImage: helper, ContainerName: "mirage-task-" + disposable.Token()[:16],
+		Workspace: disposable.Path(), RealWorkspace: disposable.RealWorkspace(),
 		WorkspaceToken: disposable.Token(), Command: append([]string(nil), command...),
 	})
 	if err != nil {
