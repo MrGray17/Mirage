@@ -104,6 +104,10 @@ func PublishLocalTask(ctx context.Context, repository *gitbinding.Binding, manif
 	if err := validateLocalGitPaths(repository.Root(), target); err != nil {
 		return err
 	}
+	observation, err = InspectLocalTaskRef(ctx, repository.Root(), target, artifact.CommitOID())
+	if err != nil || observation != TaskRefAbsent {
+		return errors.New("task destination changed before publication")
+	}
 	if err := finalCheck(); err != nil {
 		return err
 	}

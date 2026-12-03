@@ -51,6 +51,7 @@ Usage:
   mirage propose [--workspace DIR] < request.json
   mirage preview-batch [--workspace DIR] < request.json
   mirage preview-task --workspace DIR --policy FILE < request.json
+  mirage task-publication prepare|authorize|publish|inspect [options]
   mirage review-batch --workspace DIR --request FILE
   mirage inspect-batch --workspace DIR
   mirage resolve-batch --workspace DIR --state before|after
