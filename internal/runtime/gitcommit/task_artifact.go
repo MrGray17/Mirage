@@ -13,10 +13,12 @@ import (
 // prevents callers from substituting a different commit after review. It is
 // not an approval or a capability to mutate any repository.
 type TaskArtifact struct {
-	base    string
-	tree    string
-	commit  string
-	records []objectRecord
+	base     string
+	tree     string
+	commit   string
+	binding  string
+	manifest string
+	records  []objectRecord
 }
 
 const maxTaskObjectBytes = 64 << 20
@@ -25,7 +27,7 @@ func ConstructTaskArtifact(repository *gitbinding.Binding, manifest string, edit
 	if repository == nil || created.IsZero() || created.Unix() < 1 || !created.Equal(repository.CapturedAt()) {
 		return nil, errors.New("task artifact requires the captured repository and exact capture time")
 	}
-	a := &TaskArtifact{base: repository.HeadCommit()}
+	a := &TaskArtifact{base: repository.HeadCommit(), binding: repository.Identity(), manifest: manifest}
 	seen := make(map[string]objectRecord)
 	total := 0
 	add := func(record objectRecord) error {
