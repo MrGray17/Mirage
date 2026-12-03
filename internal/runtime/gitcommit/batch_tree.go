@@ -39,6 +39,12 @@ type batchNode struct {
 // establish policy, approval, final freshness and publication authority.
 // Existing parent trees only; Git cannot represent empty directories.
 func PreviewBatchTree(repository *gitbinding.Binding, manifest string, edits []BatchTreeEdit) (string, error) {
+	return buildBatchTree(repository, manifest, edits, nil)
+}
+
+// The optional sink receives only derived canonical objects. It must not
+// publish anything to the real repository during construction.
+func buildBatchTree(repository *gitbinding.Binding, manifest string, edits []BatchTreeEdit, sink func(objectRecord) error) (string, error) {
 	if repository == nil || len(edits) == 0 || len(edits) > 16 {
 		return "", errors.New("invalid bounded Git batch")
 	}
@@ -86,6 +92,11 @@ func PreviewBatchTree(repository *gitbinding.Binding, manifest string, edits []B
 			if err != nil || oid == leaf.oldOID {
 				return "", errors.New("invalid or unchanged Git blob")
 			}
+			if sink != nil {
+				if err := sink(objectRecord{kind: "blob", oid: oid, data: []byte(content)}); err != nil {
+					return "", err
+				}
+			}
 			leaf.newOID = oid
 		}
 		node := root
@@ -109,7 +120,7 @@ func PreviewBatchTree(repository *gitbinding.Binding, manifest string, edits []B
 		node.leaf = leaf
 	}
 	budget := int64(maxTreeTraversal)
-	oid, _, err := previewTreeNode(repository, manifest, repository.HeadTree(), root, &budget)
+	oid, _, err := previewTreeNode(repository, manifest, repository.HeadTree(), root, &budget, sink)
 	if err != nil {
 		return "", err
 	}
@@ -137,7 +148,7 @@ func validBatchTreePath(name string) bool {
 	return true
 }
 
-func previewTreeNode(repository *gitbinding.Binding, manifest, oid string, node *batchNode, budget *int64) (string, bool, error) {
+func previewTreeNode(repository *gitbinding.Binding, manifest, oid string, node *batchNode, budget *int64, sink func(objectRecord) error) (string, bool, error) {
 	if *budget <= 0 {
 		return "", false, errors.New("Git tree traversal budget exhausted")
 	}
@@ -175,7 +186,7 @@ func previewTreeNode(repository *gitbinding.Binding, manifest, oid string, node 
 			if !exists || string(entry.mode) != "40000" {
 				return "", false, errors.New("Git batch parent must be an existing tree")
 			}
-			childOID, empty, err := previewTreeNode(repository, manifest, entry.oid, child, budget)
+			childOID, empty, err := previewTreeNode(repository, manifest, entry.oid, child, budget, sink)
 			if err != nil {
 				return "", false, err
 			}
@@ -213,6 +224,9 @@ func previewTreeNode(repository *gitbinding.Binding, manifest, oid string, node 
 		return "", false, err
 	}
 	next, _, err := canonicalObject("tree", encoded)
+	if err == nil && sink != nil && (len(updated) != 0 || oid == repository.HeadTree()) {
+		err = sink(objectRecord{kind: "tree", oid: next, data: encoded})
+	}
 	return next, len(updated) == 0, err
 }
 
