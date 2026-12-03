@@ -31,7 +31,7 @@ PS1='\[\e[1;36m\]demo\[\e[0m\] $ '
 PROMPT_COMMAND=''
 scene() {
   clear
-  printf '\033[1;36mMIRAGE\033[0m  /  live CLI walkthrough\n'
+  printf '\n\n\033[1;36mMIRAGE\033[0m  /  live CLI walkthrough\n'
   printf '\033[1;97m%s\033[0m\n\n' "$1"
 }
 RC
@@ -109,6 +109,7 @@ xdotool key Return
 sleep 0.5
 [[ "$(sha256sum "$work/checkout/shipping.py")" == "$before" ]]
 [[ "$(cat "$work/checkout/settings.json")" == '{"timeout":60}' ]]
+sleep 1
 import -window "$window" "$out/stale-approval-blocked.png"
 mirage version --json > "$out/capture-version.json"
 printf 'Captured four real terminal windows. Cancel and stale-approval assertions passed.\n'
