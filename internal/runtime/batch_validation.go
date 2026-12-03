@@ -178,7 +178,7 @@ func validateBatchCopy(ctx context.Context, plan BatchPlan, recipe BatchValidati
 		Schema: "mirage.batch-validation/v1", Outcome: "PASSED", PlanHash: plan.PlanHash,
 		PolicyHash: recipe.PolicyHash, SnapshotHash: portable.Identity(), SandboxIdentity: launcher.Identity(),
 		CandidateTree: recipe.ExpectedTree,
-		RecipeHash: fmt.Sprintf("sha256:%x", sha256.Sum256(append([]byte("mirage.validation-recipe/v1\x00"), encoded...))),
+		RecipeHash:    fmt.Sprintf("sha256:%x", sha256.Sum256(append([]byte("mirage.validation-recipe/v1\x00"), encoded...))),
 	}
 	data, err := json.Marshal(report)
 	if err != nil {
