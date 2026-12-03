@@ -46,6 +46,7 @@ Usage:
   mirage edit [options] <file> <task>
   mirage check [--agent codex|claude|opencode|auto] [--plugin-version VERSION] [--json]
   mirage mcp [--workspace DIR] [--preview-only]
+  mirage mcp --workspace DIR --preview-only --task-policy FILE
   mirage integration-config [--workspace DIR] [--preview-only] [--client mcp|codex|opencode]
   mirage review-proposal --workspace DIR --request FILE
   mirage propose [--workspace DIR] < request.json

@@ -8,7 +8,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"runtime"
 	"time"
+
+	writepolicy "github.com/MrGray17/Mirage/internal/policy"
 
 	hostileruntime "github.com/MrGray17/Mirage/internal/runtime"
 	"github.com/MrGray17/Mirage/internal/runtime/gitbinding"
@@ -44,6 +47,9 @@ func runTaskPreview(ctx context.Context, args []string, input io.Reader, stdout,
 	if flags.NArg() != 0 || *root == "" || *policyPath == "" {
 		return errors.New("usage: mirage preview-task --workspace DIR --policy FILE < request.json")
 	}
+	if runtime.GOOS != "linux" {
+		return errors.New("task preview requires Linux or a separate WSL terminal")
+	}
 	policy, err := loadWritePolicy(*root, *policyPath)
 	if err != nil {
 		return err
@@ -52,6 +58,10 @@ func runTaskPreview(ctx context.Context, args []string, input io.Reader, stdout,
 	if err != nil {
 		return err
 	}
+	return writeTaskPreview(ctx, *root, policy, request, stdout)
+}
+
+func writeTaskPreview(ctx context.Context, root string, policy *writepolicy.Policy, request batchRequest, stdout io.Writer) error {
 	resources := make([]string, 0, len(request.Changes))
 	for _, change := range request.Changes {
 		if !validBatchPath(change.File) {
@@ -64,7 +74,7 @@ func runTaskPreview(ctx context.Context, args []string, input io.Reader, stdout,
 		return err
 	}
 	var plan hostileruntime.BatchPlan
-	preview, err := buildBatchPreview(ctx, *root, request, &plan)
+	preview, err := buildBatchPreview(ctx, root, request, &plan)
 	if err != nil {
 		return err
 	}

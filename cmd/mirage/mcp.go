@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/MrGray17/Mirage/internal/buildinfo"
@@ -74,9 +75,11 @@ func runMCP(args []string, stdout, stderr io.Writer) error {
 	flags.SetOutput(io.Discard)
 	workspaceArg := flags.String("workspace", "", "optional fixed project directory for editing tools")
 	previewOnly := flags.Bool("preview-only", false, "expose only model-neutral preview and capability tools; requires --workspace")
+	taskPolicy := flags.String("task-policy", "", "operator-owned policy for task-only preview mode; requires --preview-only and --workspace")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(stdout, "Usage: mirage mcp [--workspace DIR] [--preview-only]")
+			fmt.Fprintln(stdout, "       mirage mcp --workspace DIR --preview-only --task-policy FILE")
 			fmt.Fprintln(stdout, "\nRuns the local Mirage MCP server over stdio for any compatible coding agent.")
 			return nil
 		}
@@ -92,7 +95,19 @@ func runMCP(args []string, stdout, stderr io.Writer) error {
 	if *previewOnly && fixedWorkspace == "" {
 		return errors.New("--preview-only requires an explicit --workspace")
 	}
-	server := newMirageMCPServerForMode(runAutomationEntrypointContext, runMCPProposalContext, fixedWorkspace, *previewOnly)
+	var server *mcp.Server
+	if *taskPolicy != "" {
+		if runtime.GOOS != "linux" || !*previewOnly || fixedWorkspace == "" {
+			return errors.New("task-only MCP requires Linux, --preview-only and an explicit --workspace")
+		}
+		policy, err := loadWritePolicy(fixedWorkspace, *taskPolicy)
+		if err != nil {
+			return err
+		}
+		server = newTaskPreviewServer(fixedWorkspace, policy)
+	} else {
+		server = newMirageMCPServerForMode(runAutomationEntrypointContext, runMCPProposalContext, fixedWorkspace, *previewOnly)
+	}
 	if err := server.Run(context.Background(), &mcp.StdioTransport{MaxLineLength: 1 << 20}); err != nil {
 		return fmt.Errorf("serve MCP over stdio: %w", err)
 	}
