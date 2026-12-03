@@ -78,5 +78,9 @@ publication_binary="$(mktemp -d)"
 trap 'rm -rf -- "$publication_binary"' EXIT
 go build -o "$publication_binary/mirage" ./cmd/mirage
 python3 scripts/test_validated_publication.py "$publication_binary/mirage"
+printf '\n== Separate-identity task publication acceptance ==\n'
+sudo -n python3 scripts/test_task_role_separation.py "$publication_binary/mirage" \
+  "$(id -u)" "$(id -g)" "${DOCKER_HOST:-unix:///run/user/$(id -u)/docker.sock}" \
+  "$MIRAGE_AGENT_IMAGE" "$MIRAGE_HELPER_IMAGE"
 printf '\nPASS: standard checks and opt-in rootless runtime integration tests completed.\n'
 printf 'Note: this script does not make GitHub writes or run a paid live-provider request.\n'

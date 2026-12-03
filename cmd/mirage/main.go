@@ -72,6 +72,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runBrowsePreview(args[1:], os.Stdin, stdout, stderr)
 	case "preview-task":
 		return runTaskPreview(context.Background(), args[1:], os.Stdin, stdout, stderr)
+	case "capture-task":
+		return runCaptureTask(args[1:], stdout, stderr)
 	case "task-publication":
 		return runTaskPublication(args[1:], stdout, stderr)
 	case "review-batch":
