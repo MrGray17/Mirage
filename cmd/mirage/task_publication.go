@@ -240,7 +240,17 @@ func runTaskPublication(args []string, stdout, stderr io.Writer) error {
 	keyPath := flags.String("key", "", "signer private key or executor pinned public key")
 	approvalPath := flags.String("approval", "", "new signed token (authorize) or input token (publish)")
 	ledgerPath := flags.String("ledger", "", "private executor replay and event directory")
-	experimental := flags.Bool("experimental-unvalidated", false, "explicitly select the experimental path without an integrated validation gate")
+	image := flags.String("validation-image", "", "trusted digest-pinned validation image")
+	helper := flags.String("validation-helper", "", "trusted digest-pinned helper image")
+	timeout := flags.Duration("validation-timeout", time.Minute, "trusted validation deadline")
+	var command []string
+	flags.Func("validation-arg", "one trusted argv element; repeat in order", func(value string) error {
+		if len(command) >= 128 {
+			return errors.New("too many validation arguments")
+		}
+		command = append(command, value)
+		return nil
+	})
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -306,8 +316,15 @@ func runTaskPublication(args []string, stdout, stderr io.Writer) error {
 	if !bytes.Equal(bytes.TrimSpace(savedBytes), canonical) {
 		return errors.New("saved task differs from current trusted reconstruction")
 	}
-	if !*experimental || *keyPath == "" || *approvalPath == "" {
-		return errors.New("explicit --experimental-unvalidated, key and approval path required")
+	if *keyPath == "" || *approvalPath == "" {
+		return errors.New("explicit key and approval path required")
+	}
+	recipe := hostileruntime.BatchValidationRecipe{
+		Image: *image, HelperImage: *helper, Command: command, Timeout: *timeout,
+		PolicyHash: saved.PolicyHash, ExpectedTree: saved.Tree,
+	}
+	if err := hostileruntime.ValidateGitRecipe(recipe); err != nil {
+		return err
 	}
 	key, err := protectedBatchPath(fixed, *keyPath, false)
 	if err != nil {
@@ -321,8 +338,19 @@ func runTaskPublication(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
+		validationCtx, stopValidation := context.WithDeadline(ctx, time.Unix(saved.ExpiresAt, 0))
+		report, err := hostileruntime.ValidateBatchCopy(validationCtx, prepared.batch, recipe)
+		stopValidation()
+		if err != nil {
+			return fmt.Errorf("required candidate validation failed: %w", err)
+		}
+		boundHash, err := taskValidatedHash(saved, report, recipe)
+		if err != nil {
+			return err
+		}
 		var review strings.Builder
-		fmt.Fprintf(&review, "EXPERIMENTAL LOCAL BRANCH (no integrated validation gate)\nWorkspace: %q\nPolicy: %s\nBase: %q %s\nCommit: %s\nTree: %s\nTarget: %s\nPublication: %s\n", fixed, saved.PolicyHash, saved.BaseRef, saved.BaseCommit, saved.Commit, saved.Tree, saved.TargetRef, saved.Hash)
+		fmt.Fprintf(&review, "EXPERIMENTAL VALIDATED LOCAL BRANCH\nWorkspace: %q\nPolicy: %s\nBase: %q %s\nCommit: %s\nTree: %s\nTarget: %s\nPublication: %s\n", fixed, saved.PolicyHash, saved.BaseRef, saved.BaseCommit, saved.Commit, saved.Tree, saved.TargetRef, saved.Hash)
+		fmt.Fprintf(&review, "Validation: %s\nRecipe: %s\nImage: %q\nHelper: %q\nCommand: %q\nTimeout: %s\n", report.ReportHash, report.RecipeHash, recipe.Image, recipe.HelperImage, recipe.Command, recipe.Timeout)
 		for _, effect := range saved.Batch.Effects {
 			review.WriteString(effect.Diff)
 		}
@@ -349,11 +377,15 @@ func runTaskPublication(args []string, stdout, stderr io.Writer) error {
 		defer clear(private)
 		now := time.Now()
 		ttl := min(approval.MaxTTL, time.Unix(saved.ExpiresAt, 0).Sub(now))
-		token, err := approval.Sign(saved.Hash, private, now, ttl)
+		token, err := approval.Sign(boundHash, private, now, ttl)
 		if err != nil {
 			return err
 		}
-		return writeNewEvidence(out, token)
+		encoded, err := json.Marshal(taskValidationApproval{Report: report, Token: token})
+		if err != nil {
+			return err
+		}
+		return writeNewEvidence(out, encoded)
 	}
 	ledger, err := protectedBatchPath(fixed, *ledgerPath, false)
 	if err != nil {
@@ -367,11 +399,16 @@ func runTaskPublication(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	token, err := readBoundedRegular(*approvalPath, approval.MaxBytes)
+	envelope, err := readBoundedRegular(*approvalPath, maxTaskValidationApprovalBytes)
 	if err != nil {
 		return err
 	}
-	verified, err := approval.Verify(token, public, saved.Hash, time.Now())
+	validated, boundHash, err := parseTaskValidationApproval(envelope, saved, recipe)
+	if err != nil {
+		return err
+	}
+	token := validated.Token
+	verified, err := approval.Verify(token, public, boundHash, time.Now())
 	if err != nil {
 		return err
 	}
@@ -383,16 +420,19 @@ func runTaskPublication(args []string, stdout, stderr io.Writer) error {
 		if err := prepared.fresh(bounded); err != nil {
 			return err
 		}
-		if _, err := approval.Consume(bounded, token, public, saved.Hash, ledger, time.Now()); err != nil {
+		if _, err := approval.Consume(bounded, token, public, boundHash, ledger, time.Now()); err != nil {
 			return err
 		}
-		return writeTaskEvent(ledger, intentName, canonical)
+		if err := writeTaskEvent(ledger, intentName, canonical); err != nil {
+			return err
+		}
+		return writeTaskEvent(ledger, "task-"+saved.Hash[7:]+".validation.json", envelope)
 	}, func() error {
 		latest, err := loadWritePolicy(fixed, *policy)
 		if err != nil || latest.Identity() != saved.PolicyHash {
 			return errors.New("trusted policy changed")
 		}
-		if _, err := approval.Verify(token, public, saved.Hash, time.Now()); err != nil {
+		if _, err := approval.Verify(token, public, boundHash, time.Now()); err != nil {
 			return err
 		}
 		return prepared.fresh(bounded)

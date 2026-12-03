@@ -1,24 +1,13 @@
-# Experimental signed local task publication
+# Experimental validated local task publication
 
-This is a deliberately narrow first branch publication path. It is **not**
-the production cooperative MCP workflow, a complete task orchestrator, a
-remote publication feature, or an integrated validation gate.
+Requires validation before signing or publication. Use an ordinary clean
+attached Git SHA-1 repository on a trusted Linux host with the supported
+rootless Docker backend. Protect the signer and executor accounts, policy,
+keys, recipe configuration, ledger and all ancestors. The agent must not
+control them or have direct access to the real Git repository.
 
-Use an ordinary clean attached Git SHA-1 repository on a supported Linux
-host. The repository, Git executable, filesystem and host administrator
-must be trusted; ensure exclusive trusted writes for the operation. Do not
-use a repository whose Git configuration or administrative paths are under
-agent control. Native Windows and macOS are not supported.
-
-## Operator workflow
-
-Store the exact batch request, policy, plan, signing key, pinned executor
-public key and private executor ledger outside the workspace. Protect their
-ancestors. Use the existing `mirage attest keygen` to generate the Ed25519
-key pair. For independent authorization, run the signer and executor under
-separately protected accounts or processes; the agent must have no access
-to the private key, executor configuration, ledger or real Git repository.
-A shared agent/operator OS account is not an independent security boundary.
+Prepare the canonical plan, then authorize and publish with the same
+independently configured validation recipe:
 
 ```sh
 mirage task-publication prepare --workspace /project --policy /trusted/policy.json \
@@ -26,44 +15,48 @@ mirage task-publication prepare --workspace /project --policy /trusted/policy.js
 
 mirage task-publication authorize --workspace /project --policy /trusted/policy.json \
   --request /exchange/request.json --plan /exchange/plan.json \
-  --key /signer/private.pem --approval /exchange/approval.json --experimental-unvalidated
+  --key /signer/private.pem --approval /exchange/approval.json \
+  --validation-image IMAGE_AT_SHA256 --validation-helper HELPER_AT_SHA256 \
+  --validation-arg /absolute/test-command --validation-timeout 2m
 
 mirage task-publication publish --workspace /project --policy /trusted/policy.json \
   --request /exchange/request.json --plan /exchange/plan.json \
   --key /executor/public.pem --approval /exchange/approval.json \
-  --ledger /executor/private-ledger --experimental-unvalidated
+  --ledger /executor/private-ledger \
+  --validation-image IMAGE_AT_SHA256 --validation-helper HELPER_AT_SHA256 \
+  --validation-arg /absolute/test-command --validation-timeout 2m
 ```
 
-The ledger must already exist with mode 0700 and be owned by the executor.
-Review shows the escaped exact file effects, policy, base, candidate tree,
-commit and deterministic new ref. The signer reconstructs the plan; the
-executor reconstructs it again, verifies expiry and the independently pinned
-key, durably spends the nonce and records a create-only intent before Git
-object writes. The ref update atomically verifies the base ref and creates
-the new destination. No checkout, index update, force update, remote push,
-or working-tree edit is requested. The object database and new branch
-necessarily change. Unreachable objects may remain after failure; never
-automatically delete them.
+Repeat --validation-arg for each argument, in order. Do not accept the
+recipe from an agent or pass secrets in argv. Use the existing
+`mirage attest keygen` to generate keys; the ledger must already exist with
+mode 0700 and be owned by the executor.
 
-The Git ref and intent live on distinct durability domains. An interrupted
-or failed ref command may have taken effect; even a matching ref observation
-does not prove attribution or power-loss durability. Inspect before any
-further action:
+The signer validates a private copy before terminal review. Its complete Git
+projection must match the candidate tree, including unchanged files. Extra
+files, missing tracked files, unsupported objects and empty directories fail
+closed. Projects containing untracked/generated files or deletions leaving
+empty directories may be rejected. The copy normalizes writable modes and
+omits Git metadata; this is Git file-content and executable-bit equivalence,
+not identical filesystem metadata or proof of code correctness.
+
+The signed envelope binds the publication identity and complete validation
+report hash. The executor reconstructs the exact plan, requires the same
+trusted recipe, verifies the signature and durably spends the nonce, then
+retains the intent and validation envelope before Git object writes. The
+old experimental-unvalidated flag and raw unvalidated tokens are rejected.
+
+Publication creates a new local branch only. No checkout, index modification,
+force update, or remote push. The Git object database and new ref necessarily
+change. Unreachable objects may remain after failure. Never automatically
+retry or assume lost acknowledgement means no ref was created. Inspect:
 
 ```sh
 mirage task-publication inspect --workspace /project --plan /exchange/plan.json \
   --ledger /executor/private-ledger
 ```
 
-This compares the retained intent and physical repository identity before
-observing the exact ref; it never retries, repairs, deletes or force-updates.
-A torn or absent intent needs manual investigation. Preserve all records.
-Do not re-run a spent approval. The intent may contain private diffs.
-
-The explicit experimental flag acknowledges that validation from the
-separate batch-validation PR is not yet bound to the immutable Git
-candidate. Production publication must require that integration and
-independent deployment acceptance. Local Git ref transactions protect
-against ordinary concurrent ref changes, not a hostile host writer,
-symbolic-ref replacement races, modified Git storage, or concurrent
-untrusted Git configuration changes.
+The observation describes current ref state, not attribution or power-loss
+durability. Keep raw ledger files private. Separate-account deployment and
+live rootless acceptance of this combined workflow remain mandatory before
+relying on it. No hostile host-writer resistance is claimed.
