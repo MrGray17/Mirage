@@ -113,6 +113,7 @@ def main():
         common = ["--workspace", project, "--policy", policy, "--request", request]
         plan.write_bytes(mirage("task-publication", "prepare", *common))
         prepared = json.loads(plan.read_bytes())
+        mirage("task-publication", "begin", *common, "--plan", plan, "--ledger", ledger)
         recipe = ["--validation-image", image, "--validation-helper", helper,
                   "--validation-timeout", "60s"]
         command = ["--validation-arg", "/bin/sh", "--validation-arg=-c",
@@ -129,11 +130,11 @@ def main():
         signed = json.loads(approval.read_bytes())
         assert signed["validation"]["candidate_tree_oid"] == prepared["tree_oid"]
         mirage(*publish, *recipe, "--validation-arg", "/bin/true", ok=False)
-        assert not list(ledger.iterdir()), "changed recipe spent approval"
+        assert not list(ledger.glob("*.spent")) and not list(ledger.glob("*.intent.json")), "changed recipe spent approval"
         (project / "a.txt").write_bytes(b"developer work\n")
         mirage(*publish, *recipe, *command, ok=False)
         assert (project / "a.txt").read_bytes() == b"developer work\n"
-        assert not list(ledger.iterdir()), "stale plan spent approval"
+        assert not list(ledger.glob("*.spent")) and not list(ledger.glob("*.intent.json")), "stale plan spent approval"
         (project / "a.txt").write_bytes(b"before\n")
         # Restoring bytes does not restore Git's index stat metadata.
         # Refresh explicitly, then prepare and sign a fresh plan. Never
@@ -145,6 +146,7 @@ def main():
         plan.write_bytes(mirage("task-publication", "prepare", *common))
         prepared = json.loads(plan.read_bytes())
         assert prepared["publication_hash"] != stale_plan["publication_hash"]
+        mirage("task-publication", "begin", *common, "--plan", plan, "--ledger", ledger)
         interactive([*auth, "--approval", approval, *recipe, *command], env=env)
         assert git("show-ref", "--heads") == base + b" refs/heads/main"
         published = json.loads(mirage(*publish, *recipe, *command))

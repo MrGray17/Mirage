@@ -219,7 +219,7 @@ func writeTaskEvent(ledger, name string, data []byte) error {
 }
 
 func runTaskPublication(args []string, stdout, stderr io.Writer) error {
-	const usage = "usage: mirage task-publication prepare|authorize|publish|inspect|history|revert-request [options]"
+	const usage = "usage: mirage task-publication prepare|begin|status|abort|authorize|publish|inspect|history|revert-request [options]"
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		_, err := fmt.Fprintln(stdout, usage)
 		return err
@@ -228,6 +228,9 @@ func runTaskPublication(args []string, stdout, stderr io.Writer) error {
 		return errors.New("experimental local task publication requires Linux")
 	}
 	mode := args[0]
+	if mode == "begin" || mode == "status" || mode == "abort" {
+		return runTaskLifecycle(mode, args[1:], stdout, stderr)
+	}
 	if mode == "history" {
 		return runTaskHistory(args[1:], stdout, stderr)
 	}
@@ -421,6 +424,14 @@ func runTaskPublication(args []string, stdout, stderr io.Writer) error {
 	deadline := minTaskDeadline(time.Unix(verified.ExpiresAt, 0), time.Unix(saved.ExpiresAt, 0))
 	bounded, stop := context.WithDeadline(ctx, deadline)
 	defer stop()
+	unlock, err := lockTaskLedger(ledger)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := requirePreparedTask(ledger, saved); err != nil {
+		return err
+	}
 	intentName := "task-" + saved.Hash[7:] + ".intent.json"
 	publishErr := gitcommit.PublishLocalTask(bounded, prepared.repository, prepared.batch.PlanHash, prepared.artifact, saved.TargetRef, func() error {
 		if err := prepared.fresh(bounded); err != nil {

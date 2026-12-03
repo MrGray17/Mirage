@@ -13,6 +13,9 @@ independently configured validation recipe:
 mirage task-publication prepare --workspace /project --policy /trusted/policy.json \
   --request /exchange/request.json > /exchange/plan.json
 
+mirage task-publication begin --workspace /project --policy /trusted/policy.json \
+  --request /exchange/request.json --plan /exchange/plan.json --ledger /executor/private-ledger
+
 mirage task-publication authorize --workspace /project --policy /trusted/policy.json \
   --request /exchange/request.json --plan /exchange/plan.json \
   --key /signer/private.pem --approval /exchange/approval.json \
@@ -60,3 +63,5 @@ The observation describes current ref state, not attribution or power-loss
 durability. Keep raw ledger files private. Separate-account deployment and
 live rootless acceptance of this combined workflow remain mandatory before
 relying on it. No hostile host-writer resistance is claimed.
+
+See [registered task lifecycle](task-lifecycle.md) for status and abort.
