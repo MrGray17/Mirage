@@ -1,0 +1,92 @@
+name: website
+
+on:
+  pull_request:
+    paths: ['website/public/**', '.github/workflows/website.yml']
+  push:
+    branches: [main]
+    paths: ['website/public/**', '.github/workflows/website.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate static website
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Check JavaScript
+        run: node --check website/public/app.js
+      - name: Check local assets and anchors
+        shell: python
+        run: |
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import urlsplit, unquote
+          import xml.etree.ElementTree as ET
+          root = Path('website/public')
+          class Page(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids, self.refs = [], []
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if 'id' in attrs: self.ids.append(attrs['id'])
+                  for key in ('src', 'href'):
+                      if key in attrs: self.refs.append(attrs[key])
+                  if tag == 'img': assert 'alt' in attrs
+          page = Page()
+          html = (root / 'index.html').read_text(encoding='utf-8')
+          assert '<meta charset="utf-8">' in html
+          for name in ('index.html', 'app.js', 'styles.css'):
+              text = (root / name).read_text(encoding='utf-8')
+              for broken in ('\ufffd', '\u00e2\u20ac', '\u00c2\u00b7', '\u00e2\u0153'):
+                  assert broken not in text, f'Encoding corruption in {name}'
+          page.feed(html)
+          assert len(page.ids) == len(set(page.ids)), 'Duplicate HTML IDs'
+          for ref in page.refs:
+              url = urlsplit(ref)
+              if url.scheme or url.netloc: continue
+              if url.path:
+                  assert (root / unquote(url.path)).is_file(), ref
+              elif url.fragment:
+                  assert url.fragment in page.ids, ref
+          ET.parse(root / 'assets/mark.svg')
+          ET.parse(root / 'sitemap.xml')
+          print('Website assets, anchors and XML are valid')
+      - name: Upload website
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: website/public
+
+  deploy:
+    name: Publish GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

@@ -117,6 +117,11 @@ func runTaskHistory(args []string, stdout, stderr io.Writer) error {
 	if flags.NArg() != 0 {
 		return errors.New("usage: mirage task-publication history --ledger DIR")
 	}
+	unlock, err := lockTaskLedger(*dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	root, err := openTaskHistoryLedger(*dir)
 	if err != nil {
 		return err
@@ -135,9 +140,10 @@ func runTaskHistory(args []string, stdout, stderr io.Writer) error {
 		return errors.New("ledger enumeration exceeded bound")
 	}
 	result := make([]taskHistoryEntry, 0)
+	seen := make(map[string]bool)
 	for _, entry := range entries {
 		name := entry.Name()
-		if !strings.HasPrefix(name, "task-") || !strings.HasSuffix(name, ".intent.json") {
+		if !strings.HasPrefix(name, "task-") || (!strings.HasSuffix(name, ".intent.json") && !strings.HasSuffix(name, ".prepared.json")) {
 			continue
 		}
 		data, err := readTaskHistoryFile(root, name, mcpCommandOutputLimit)
@@ -145,10 +151,14 @@ func runTaskHistory(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		plan, err := parseTaskPublication(data)
-		if err != nil || name != "task-"+plan.Hash[7:]+".intent.json" {
-			return errors.New("corrupt task intent")
+		if err != nil || (name != "task-"+plan.Hash[7:]+".intent.json" && name != "task-"+plan.Hash[7:]+".prepared.json") {
+			return errors.New("corrupt task record")
 		}
-		state, err := taskHistoryState(root, plan)
+		if seen[plan.Hash] {
+			continue
+		}
+		seen[plan.Hash] = true
+		state, err := taskLifecycleState(root, plan)
 		if err != nil {
 			return err
 		}

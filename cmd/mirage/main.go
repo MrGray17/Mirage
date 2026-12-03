@@ -68,6 +68,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runProposal(args[1:], os.Stdin, stdout)
 	case "preview-batch":
 		return runBatchPreview(context.Background(), args[1:], os.Stdin, stdout)
+	case "browse-preview":
+		return runBrowsePreview(args[1:], os.Stdin, stdout, stderr)
 	case "preview-task":
 		return runTaskPreview(context.Background(), args[1:], os.Stdin, stdout, stderr)
 	case "task-publication":
@@ -125,6 +127,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runAttest(args[1:], stdout, stderr)
 	case "observatory":
 		return runObservatory(args[1:], stdout, stderr)
+	case "share-summary":
+		return runShareSummary(args[1:], stdout, stderr)
 	case "doctor":
 		return runDoctor(args[1:], stdout, stderr)
 	case "setup":
@@ -135,6 +139,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runRecover(args[1:], stdout, stderr)
 	case "journal":
 		return runJournal(args[1:], stdout, stderr)
+	case "history":
+		return runHistory(args[1:], stdout, stderr)
 	case "help", "--help", "-h":
 		printHelp(stdout)
 		return nil

@@ -103,6 +103,8 @@ jobs:
           test -z "$(find "$install_home" -type d -name 'mirage-check-*' -print -quit)"
 
           MIRAGE_ACCEPTANCE_TEST_BINARY="$installed" python3 scripts/test_accept_client.py
+          HOME="$install_home" PATH="$install_home/.local/bin:$PATH" python3 scripts/demo-proposal.py
+          HOME="$install_home" PATH="$install_home/.local/bin:$PATH" python3 scripts/demo-proposal.py --apply
 
           cat > "$wrapper_dir/go" <<'FAKE_GO'
           #!/usr/bin/env bash

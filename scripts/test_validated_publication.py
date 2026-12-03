@@ -135,6 +135,9 @@ def main():
         mirage(*publish, *recipe, *command, ok=False)
         assert (project / "a.txt").read_bytes() == b"developer work\n"
         assert not list(ledger.glob("*.spent")) and not list(ledger.glob("*.intent.json")), "stale plan spent approval"
+        mirage("task-publication", "abort", "--workspace", project, "--plan", plan, "--ledger", ledger)
+        aborted = json.loads(mirage("task-publication", "status", "--workspace", project, "--plan", plan, "--ledger", ledger))
+        assert aborted["recorded_state"] == "ABORTED"
         (project / "a.txt").write_bytes(b"before\n")
         # Restoring bytes does not restore Git's index stat metadata.
         # Refresh explicitly, then prepare and sign a fresh plan. Never
@@ -167,6 +170,16 @@ def main():
         assert observation["observation"] == "EXPECTED_REF_OBSERVED"
         mirage(*publish, *recipe, *command, ok=False)
         assert len(list(ledger.glob("*.spent"))) == 1
+        history = json.loads(mirage("task-publication", "history", "--ledger", ledger))
+        assert {entry["recorded_state"] for entry in history} == {"ABORTED", "ACKNOWLEDGEMENT_RECORDED"}
+        original_tree = git("rev-parse", "HEAD^{tree}").decode()
+        git("checkout", ref.removeprefix("refs/heads/"))
+        inverse = mirage("task-publication", "revert-request", "--workspace", project, "--policy", policy, "--plan", plan, "--ledger", ledger)
+        inverse_path = trusted / "inverse.json"
+        inverse_path.write_bytes(inverse)
+        reverse_plan = json.loads(mirage("task-publication", "prepare", "--workspace", project, "--policy", policy, "--request", inverse_path))
+        assert reverse_plan["tree_oid"] == original_tree
+        assert git("rev-parse", "HEAD").decode() == prepared["commit_oid"]
         print("PASS: real validation, decline, signed branch, stale/recipe rejection and inspection")
 
 

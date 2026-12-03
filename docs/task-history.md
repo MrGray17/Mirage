@@ -4,14 +4,12 @@
 mirage task-publication history --ledger /executor/private-ledger
 ```
 
-Lists bounded retained intents in the existing private executor ledger,
+Lists bounded prepared plans and retained intents in the private executor ledger,
 without printing raw diffs or approval tokens. Recorded states distinguish
-intent-only, validation recorded with uncertain outcome, and recorded
-acknowledgement. They are **not** fresh ref observations, authenticated
+prepared, expired, aborted, intent-only, validation recorded with uncertain
+outcome, and recorded acknowledgement. They are **not** fresh ref observations, authenticated
 historical proofs, or proof of power-loss durability. Use task-publication
-inspect for the exact current ref. Corrupt records fail closed. Only tasks
-that reached durable publication intent are recorded; unapproved or abandoned
-previews are not included.
+inspect for the exact current ref. Corrupt records fail closed. Registered but unpublished tasks are included; unregistered previews are not.
 
 To generate an inverse proposal, manually check out the original published
 task branch at its exact commit, with clean tracked/index state. Preserve

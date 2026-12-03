@@ -46,10 +46,12 @@ Usage:
   mirage edit [options] <file> <task>
   mirage check [--agent codex|claude|opencode|auto] [--plugin-version VERSION] [--json]
   mirage mcp [--workspace DIR] [--preview-only]
+  mirage mcp --workspace DIR --preview-only --task-policy FILE
   mirage integration-config [--workspace DIR] [--preview-only] [--client mcp|codex|opencode]
   mirage review-proposal --workspace DIR --request FILE
   mirage propose [--workspace DIR] < request.json
   mirage preview-batch [--workspace DIR] < request.json
+  mirage browse-preview <preview.json>
   mirage preview-task --workspace DIR --policy FILE < request.json
   mirage task-publication prepare|begin|status|abort|review|authorize|publish|inspect|history|revert-request [options]
   mirage review-batch --workspace DIR --request FILE
@@ -61,6 +63,8 @@ Usage:
   mirage setup
   mirage doctor [--json]
   mirage recover
+  mirage history [--json]
+  mirage history show [--journal-dir DIR] TRANSACTION_ID
   mirage journal list [--json]
   mirage journal prune --before RFC3339 --confirm
   mirage lab --scenario benign|malicious|both --trials 1..10
@@ -71,6 +75,7 @@ Usage:
   mirage proof verify --key PUBLIC.pem [--report REPORT.html] BUNDLE.zip
   mirage receipt verify <receipt.json>
   mirage observatory --out <report.html> <receipt.json>
+  mirage share-summary <receipt.json>
   mirage version [--json]
 
 After a run:
