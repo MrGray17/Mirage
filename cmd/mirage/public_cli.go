@@ -53,6 +53,7 @@ Usage:
   mirage preview-task --workspace DIR --policy FILE < request.json
   mirage task-publication prepare|authorize|publish|inspect [options]
   mirage review-batch --workspace DIR --request FILE
+  mirage validate-batch --workspace DIR --policy FILE --image DIGEST --helper-image DIGEST -- /absolute/command [args]
   mirage inspect-batch --workspace DIR
   mirage resolve-batch --workspace DIR --state before|after
   mirage authorize-batch --workspace DIR --request FILE --key PRIVATE.pem --out APPROVAL.json
