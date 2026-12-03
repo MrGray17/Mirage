@@ -219,7 +219,7 @@ func writeTaskEvent(ledger, name string, data []byte) error {
 }
 
 func runTaskPublication(args []string, stdout, stderr io.Writer) error {
-	const usage = "usage: mirage task-publication prepare|begin|status|abort|authorize|publish|inspect|history|revert-request [options]"
+	const usage = "usage: mirage task-publication prepare|begin|status|abort|review|authorize|publish|inspect|history|revert-request [options]"
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		_, err := fmt.Fprintln(stdout, usage)
 		return err
@@ -230,6 +230,9 @@ func runTaskPublication(args []string, stdout, stderr io.Writer) error {
 	mode := args[0]
 	if mode == "begin" || mode == "status" || mode == "abort" {
 		return runTaskLifecycle(mode, args[1:], stdout, stderr)
+	}
+	if mode == "review" {
+		return runTaskReview(args[1:], stdout, stderr)
 	}
 	if mode == "history" {
 		return runTaskHistory(args[1:], stdout, stderr)
