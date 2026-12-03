@@ -22,6 +22,25 @@ A fixed-scope `--preview-only` MCP session also supports separate operator revie
 via `mirage review-proposal`. These commands require a build containing the new
 integration functionality. See the [agent integration guide](docs/agent-harnesses.md).
 
+## Mirage in action
+
+Real terminal captures of the published v1.5.1 Linux amd64 binary, using a
+disposable example project.
+
+**Check the MCP connection.** `mirage check` exercises the stdio handshake,
+capability discovery and a no-write proposal preview. No coding agent is
+installed in this capture, so plugin registration is explicitly not checked.
+
+![Mirage 1.5.1 integration check passing the MCP handshake, capability discovery, proposal preview and unchanged-workspace checks](docs/screenshots/mcp-check.png)
+
+**Review an exact change before applying it.** The separate terminal review
+shows the resolved project, plan and content hashes, escaped diff, and approval
+prompt. This example was cancelled after capture; the file stayed unchanged.
+
+![Mirage proposal review showing an exact README diff and waiting for the operator to type apply](docs/screenshots/proposal-review.png)
+
+[Capture details and reproduction instructions](docs/screenshots/README.md).
+
 ## Install in one command
 
 **v1.5.1 release scope:** the cooperative single-file MCP workflow is the
