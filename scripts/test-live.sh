@@ -73,5 +73,10 @@ go test -race -count=1 -v ./internal/demo
 printf '\n== Lab and portable proof end-to-end acceptance ==\n'
 go test -race -count=1 -v ./cmd/mirage -run '^TestLiveLabAndProofPipeline$'
 
+printf '\n== Validated task publication end-to-end acceptance ==\n'
+publication_binary="$(mktemp -d)"
+trap 'rm -rf -- "$publication_binary"' EXIT
+go build -o "$publication_binary/mirage" ./cmd/mirage
+python3 scripts/test_validated_publication.py "$publication_binary/mirage"
 printf '\nPASS: standard checks and opt-in rootless runtime integration tests completed.\n'
 printf 'Note: this script does not make GitHub writes or run a paid live-provider request.\n'
