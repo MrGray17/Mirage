@@ -1,1 +1,4 @@
 integrations/opencode-plugin/node_modules/
+
+# Separate local Sites checkout; GitHub Pages publishes website/public.
+website/mirage-landing/
