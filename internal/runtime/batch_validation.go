@@ -118,7 +118,7 @@ func validateBatchCopy(ctx context.Context, plan BatchPlan, recipe BatchValidati
 	launcher, err := factory(runtimedocker.AgentConfig{
 		AgentImage: recipe.Image, HelperImage: recipe.HelperImage,
 		ContainerName: "mirage-validation-" + disposable.Token()[:16],
-		Workspace: disposable.Path(), RealWorkspace: disposable.RealWorkspace(),
+		Workspace:     disposable.Path(), RealWorkspace: disposable.RealWorkspace(),
 		WorkspaceToken: disposable.Token(), Command: recipe.Command,
 	})
 	if err != nil {
