@@ -219,7 +219,7 @@ func writeTaskEvent(ledger, name string, data []byte) error {
 }
 
 func runTaskPublication(args []string, stdout, stderr io.Writer) error {
-	const usage = "usage: mirage task-publication prepare|authorize|publish|inspect [options]"
+	const usage = "usage: mirage task-publication prepare|authorize|publish|inspect|history|revert-request [options]"
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		_, err := fmt.Fprintln(stdout, usage)
 		return err
@@ -228,6 +228,12 @@ func runTaskPublication(args []string, stdout, stderr io.Writer) error {
 		return errors.New("experimental local task publication requires Linux")
 	}
 	mode := args[0]
+	if mode == "history" {
+		return runTaskHistory(args[1:], stdout, stderr)
+	}
+	if mode == "revert-request" {
+		return runTaskRevertRequest(args[1:], stdout, stderr)
+	}
 	if mode != "prepare" && mode != "authorize" && mode != "publish" && mode != "inspect" {
 		return errors.New(usage)
 	}
