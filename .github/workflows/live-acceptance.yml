@@ -7,6 +7,7 @@ on:
       - '.github/workflows/live-acceptance.yml'
       - 'scripts/test-live.sh'
       - 'scripts/test_validated_publication.py'
+      - 'scripts/test_task_role_separation.py'
       - 'cmd/mirage/**'
       - 'internal/runtime/**'
       - 'internal/demo/**'
