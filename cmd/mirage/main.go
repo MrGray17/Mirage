@@ -129,6 +129,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runRecover(args[1:], stdout, stderr)
 	case "journal":
 		return runJournal(args[1:], stdout, stderr)
+	case "history":
+		return runHistory(args[1:], stdout, stderr)
 	case "help", "--help", "-h":
 		printHelp(stdout)
 		return nil

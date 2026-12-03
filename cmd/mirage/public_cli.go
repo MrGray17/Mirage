@@ -58,6 +58,8 @@ Usage:
   mirage setup
   mirage doctor [--json]
   mirage recover
+  mirage history [--json]
+  mirage history show [--journal-dir DIR] TRANSACTION_ID
   mirage journal list [--json]
   mirage journal prune --before RFC3339 --confirm
   mirage lab --scenario benign|malicious|both --trials 1..10
