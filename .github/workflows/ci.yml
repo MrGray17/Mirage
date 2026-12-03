@@ -38,6 +38,9 @@ jobs:
       - name: Validate Qwen edit benchmark cases
         run: python3 scripts/benchmark-qwen.py --validate-only
 
+      - name: Test cold OpenCode plugin upgrades
+        run: python3 scripts/test_plugin_upgrade.py
+
       - name: Build pinned Qwen agent image
         shell: bash
         run: |
@@ -69,7 +72,7 @@ jobs:
           installed="$install_home/.local/bin/mirage"
           expected_commit="$(git rev-parse HEAD)"
           metadata="$("$installed" version --json)"
-          grep -Fq '"version":"1.5.0-beta.1-dev"' <<< "$metadata"
+          grep -Fq '"version":"1.5.1-dev"' <<< "$metadata"
           grep -Fq "\"commit\":\"$expected_commit\"" <<< "$metadata"
           grep -Fq '"bridge_protocol":1' <<< "$metadata"
           grep -Fq '"platform":"linux"' <<< "$metadata"
@@ -98,6 +101,8 @@ jobs:
           assert not report.get("error"), report
           PY
           test -z "$(find "$install_home" -type d -name 'mirage-check-*' -print -quit)"
+
+          MIRAGE_ACCEPTANCE_TEST_BINARY="$installed" python3 scripts/test_accept_client.py
 
           cat > "$wrapper_dir/go" <<'FAKE_GO'
           #!/usr/bin/env bash
@@ -221,6 +226,9 @@ jobs:
 
       - name: Test frontend packages
         run: go test -count=1 ./cmd/mirage ./internal/platform/wsl
+
+      - name: Test cold OpenCode plugin upgrades
+        run: python scripts/test_plugin_upgrade.py
 
       - name: Build Windows frontend
         run: go build -o mirage.exe ./cmd/mirage
