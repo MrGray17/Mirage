@@ -1,8 +1,7 @@
 # Help shape Mirage
 
 We are looking for developers who use coding agents in ordinary software work.
-Start with a disposable project. The current beta is not a production batch
-security certification.
+Start with a disposable project. The current stable release has a narrow cooperative MCP production scope; experimental batch execution is not production-qualified.
 
 ## One session (10–15 minutes)
 

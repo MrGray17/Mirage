@@ -1,13 +1,16 @@
+<p align="center">
+  <img src="docs/branding/mirage-logo.png" width="420" alt="Mirage logo: a luminous violet eye wrapped in flowing orbital ribbons">
+</p>
+
 # MIRAGE
 
 **Let AI agents work. Keep control of what becomes real.**
 
-Preview exact AI-generated changes before committing them. Use your existing
-coding agent, or run a supported agent inside Mirage's isolated runtime.
+Preview exact proposed changes before they reach your real project.
 
 [![CI](https://github.com/MrGray17/Mirage/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MrGray17/Mirage/actions/workflows/ci.yml) [![Live acceptance](https://github.com/MrGray17/Mirage/actions/workflows/live-acceptance.yml/badge.svg?branch=main)](https://github.com/MrGray17/Mirage/actions/workflows/live-acceptance.yml) [![Go](https://img.shields.io/badge/Go-1.27.4%2B-00ADD8?logo=go)](https://go.dev/) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-[5-minute quickstart](docs/quickstart.md) · [Try a disposable demo](docs/community/try-mirage.md) · [Join the beta](docs/community/beta-testing.md) · [Why Mirage?](docs/why-mirage.md) · [Roadmap](ROADMAP.md) · [Support](SUPPORT.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Contributing](CONTRIBUTING.md)
+[Website](https://mirage-runtime.mrgray17.chatgpt.site) ? [5-minute quickstart](docs/quickstart.md) · [Try a disposable demo](docs/community/try-mirage.md) · [Give feedback](docs/community/beta-testing.md) · [Why Mirage?](docs/why-mirage.md) · [Roadmap](ROADMAP.md) · [Support](SUPPORT.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Contributing](CONTRIBUTING.md)
 
 MIRAGE is a model-agnostic transactional security runtime for AI coding agents.
 Use the model and coding agent you already prefer. The cooperative plugin
@@ -24,17 +27,53 @@ A fixed-scope `--preview-only` MCP session also supports separate operator revie
 via `mirage review-proposal`. These commands require a build containing the new
 integration functionality. See the [agent integration guide](docs/agent-harnesses.md).
 
-## Choose your workflow
+## Mirage in action
 
-| I want to… | Start here |
-| --- | --- |
-| Review edits from my existing coding agent | [Cooperative quickstart](docs/quickstart.md) |
-| Try exact preview and commit in a disposable project without a model | [Reproducible demo](docs/community/try-mirage.md) |
-| Evaluate enforced agent isolation | [Local Qwen runtime](docs/qwen-local-agent.md) |
-| Evaluate experimental multi-file plans and recovery | [Production readiness](docs/production-readiness.md) |
-| Help make Mirage better | [Beta testing](docs/community/beta-testing.md) |
+Your agent proposes the code. Mirage lets you review the exact change and
+rejects a saved approval if the project has changed since the preview.
+These are real captures of v1.5.1 running against a disposable sample checkout.
+
+**See exactly what will land.** This sample shipping-rule fix changes `> 50`
+to `>= 50`. The separate operator review shows the actual file diff, resolved
+project and content hashes, then waits for approval. You can cancel without
+changing the file.
+
+![Live Mirage review of a shipping-rule fix, showing the exact greater-than to greater-than-or-equal diff and waiting for approval](docs/screenshots/proposal-review.png)
+
+**Keep newer work safe from an old approval.** Another file changes after the
+preview. Mirage refuses the saved plan, preserves that newer settings change,
+and leaves the proposed shipping fix unapplied. The fixture uses simulated
+approval to demonstrate this rejection.
+
+![Mirage rejecting a stale approval after settings.json changes, with the newer settings preserved and shipping.py untouched](docs/screenshots/stale-approval-blocked.png)
+
+<details>
+<summary>See cancellation and the no-model integration check</summary>
+
+**Cancel with confidence.** The operator declines the same proposal. A real
+`git diff --exit-code` confirms that the working tree is unchanged.
+
+![Cancelled Mirage proposal followed by Git confirming that nothing was applied](docs/screenshots/cancel-keeps-code.png)
+
+**Check the connection before using your agent.** `mirage check` exercises
+the actual MCP handshake, capability discovery and a no-write preview without
+model credentials. This capture has no coding-agent CLI installed, so plugin
+registration is explicitly not checked.
+
+![Mirage 1.5.1 passing MCP handshake, capabilities and preview checks without a model call](docs/screenshots/mcp-check.png)
+
+</details>
+
+[Capture details and reproduction instructions](docs/screenshots/README.md).
 
 ## Install in one command
+
+**v1.5.1 release scope:** the cooperative single-file MCP workflow is the
+production target on Linux amd64. Windows x64 with WSL2 has passed native-client
+and isolated-configuration tests; clean Windows OS-account installation remains
+provisional. Linux arm64 is cross-built but has not been run on native hardware.
+Experimental batch execution retains its separate limitations. See the
+[release notes](docs/releases/v1.5.1.md) for the tested client combinations.
 
 Run the command for your operating system. It downloads checksum-verified
 Mirage binaries and installs the native plugin for detected Codex, Claude
@@ -44,13 +83,13 @@ afterward.
 **Linux (including WSL when your coding agent also runs inside WSL):**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.0-beta.1/scripts/install-plugin.sh | bash
+curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.1/scripts/install-plugin.sh | bash
 ```
 
-**Windows desktop agents (PowerShell; WSL2 with Ubuntu required):**
+**Windows desktop agents (provisional qualification; PowerShell and WSL2 with Ubuntu required):**
 
 ```powershell
-irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.0-beta.1/scripts/install-plugin.ps1 | iex
+irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.1/scripts/install-plugin.ps1 | iex
 ```
 
 After installation, restart the coding agent and open a Git repository. Ask it:
@@ -61,13 +100,13 @@ The agent uses its existing model. Review the diff before approving; afterward v
 MCP-compatible clients can configure the `mirage mcp` stdio server, but that does not imply verified client compatibility; Cursor remains experimental. See the [compatibility matrix](docs/agent-harnesses.md#compatibility-status). Mirage's security backend currently
 supports Linux and Windows with WSL2; macOS needs a supported Linux host.
 
-`mirage check` verifies the actual MCP handshake, tool discovery, capabilities and a no-write preview in a private scratch project without Docker, Ollama or model credentials. The commands above install the v1.5.0-beta.1 prerelease; batch execution remains experimental. It does not prove that a GUI agent has loaded the plugin: restart the app and confirm its tool list includes `mirage_capabilities`. The enhanced build also supports `mirage check --agent auto` to verify plugin registration in detected Codex, Claude Code, and OpenCode CLIs. See [adoption and quality metrics](docs/adoption-metrics.md) for the proposed usability, compatibility, security, and support targets. If the agent cannot find Mirage, see the [troubleshooting guide](docs/agent-harnesses.md#troubleshooting).
+`mirage check` verifies the actual MCP handshake, tool discovery, capabilities and a no-write preview in a private scratch project without Docker, Ollama or model credentials. The commands above install v1.5.1; batch execution remains experimental. The check does not prove that a GUI agent has loaded the plugin: restart the app and confirm its tool list includes `mirage_capabilities`. Use `mirage check --agent auto` to verify plugin registration in detected Codex, Claude Code, and OpenCode CLIs. See [adoption and quality metrics](docs/adoption-metrics.md) for the proposed usability, compatibility, security, and support targets. If the agent cannot find Mirage, see the [troubleshooting guide](docs/agent-harnesses.md#troubleshooting).
 
 For a shell-capable agent without a native Mirage plugin, install the portable
 skill after the Mirage installer:
 
 ```bash
-npx skills add MrGray17/Mirage@v1.5.0-beta.1 --skill mirage -g
+npx skills add MrGray17/Mirage@v1.5.1 --skill mirage -g
 ```
 
 The optional local Qwen workflow also needs rootless Docker and Ollama. After
@@ -145,14 +184,14 @@ MIRAGE installs from a Git checkout and embeds the checkout's complete commit
 identity in the binary. Install only from the commit you intend to run, and
 verify the reported identity afterward.
 
-**Release status:** `v1.5.0-beta.1` includes workspace-bound MCP previews, a preview-only
+**Release status:** `v1.5.1` includes workspace-bound MCP previews, a preview-only
 integration, and an operator review command, and updates older Codex plugins
 during installation. The local
 Qwen agent remains available separately. `v*`
 releases are produced by a tag-driven workflow with standalone
 Linux/Windows binaries, checksums, CycloneDX SBOMs, and GitHub artifact
-attestations. The commands below install the `v1.5.0-beta.1` release tag and embed its
-exact source commit. A source install from `main` uses the `1.5.0-beta.1-dev` version.
+attestations. The commands below install the `v1.5.1` release tag and embed its
+exact source commit. A source install from `main` uses the `1.5.1-dev` version.
 See [release verification](docs/release.md).
 
 ### Windows 11 with WSL2
@@ -172,9 +211,9 @@ frontend and matching WSL backend.
 The shortest supported Windows installation is:
 
 ```powershell
-git clone --branch v1.5.0-beta.1 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.5.1 https://github.com/MrGray17/Mirage.git
 cd Mirage
-.\scripts\install.ps1 -Version 1.5.0-beta.1
+.\scripts\install.ps1 -Version 1.5.1
 ```
 
 For model-neutral plugin proposals, the installer is enough. `mirage setup`
@@ -199,7 +238,7 @@ mirage version
 mirage doctor
 ```
 
-`mirage version` must report `mirage 1.5.0-beta.1`, a full 40-character lowercase Git
+`mirage version` must report `mirage 1.5.1`, a full 40-character lowercase Git
 commit, bridge protocol 1, and `platform=windows`. `mirage doctor` checks that
 the WSL backend has the same version, commit, and bridge protocol. It must report
 both `READY` and `EDIT READY` before the first local edit.
@@ -215,10 +254,10 @@ demo and local Qwen edit path also need the rootless-Docker security properties
 listed above. Run:
 
 ```bash
-git clone --branch v1.5.0-beta.1 https://github.com/MrGray17/Mirage.git
+git clone --branch v1.5.1 https://github.com/MrGray17/Mirage.git
 cd Mirage
 git status --short
-MIRAGE_VERSION=1.5.0-beta.1 ./scripts/install.sh
+MIRAGE_VERSION=1.5.1 ./scripts/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mirage version
 ```
@@ -227,7 +266,7 @@ For model-neutral plugin proposals, the Linux installer is enough;
 `mirage setup` and `mirage doctor` check the separate Docker and Qwen runtime.
 
 The status command should print nothing. `mirage version` must report version
-`1.5.0-beta.1`, the checkout's complete commit identity, and `platform=linux`.
+`1.5.1`, the checkout's complete commit identity, and `platform=linux`.
 
 ## Quick deterministic demo
 
@@ -313,9 +352,9 @@ installing the executable, use:
 
 | App | Install command |
 | --- | --- |
-| Codex | `codex plugin marketplace add MrGray17/Mirage --ref v1.5.0-beta.1` then `codex plugin add mirage@mirage-marketplace` |
+| Codex | `codex plugin marketplace add MrGray17/Mirage --ref v1.5.1` then `codex plugin add mirage@mirage-marketplace` |
 | Claude Code | `claude plugin marketplace add MrGray17/Mirage` then `claude plugin install mirage@mirage-marketplace` |
-| OpenCode 2 | `opencode plugin add 'github:MrGray17/Mirage#v1.5.0-beta.1::path:integrations/opencode-plugin'` |
+| OpenCode 2 | `opencode plugin add 'github:MrGray17/Mirage#v1.5.1::path:integrations/opencode-plugin'` |
 
 Restart the coding agent after installation. Ask it to use Mirage to edit one
 existing text file. In Claude Code, `/mirage:edit` invokes the bundled skill.

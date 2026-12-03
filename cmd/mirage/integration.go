@@ -196,7 +196,9 @@ func reviewProposal(ctx context.Context, runner mcpProposalRunner, workspace str
 // Docker, Ollama, model credentials, or an agent process.
 func runIntegrationCheck(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("check", flag.ContinueOnError)
-	flags.SetOutput(stderr)
+	// Help is rendered explicitly below. Suppress flag's duplicate stderr
+	// usage so installer feature detection does not look like a failed install.
+	flags.SetOutput(io.Discard)
 	agent := flags.String("agent", "", "also verify plugin registration: codex, claude, opencode, or auto")
 	jsonOutput := flags.Bool("json", false, "emit the integration check report as JSON")
 	expectedVersion := flags.String("plugin-version", "", "require this exact registered plugin version (requires --agent)")
@@ -545,19 +547,7 @@ func checkAgentRegistrations(ctx context.Context, requested, expectedVersion str
 		default:
 			return registrations, fmt.Errorf("unsupported coding-agent CLI %q", name)
 		}
-		command := newAgentCLICommand(ctx, executable, args...)
-		var output, diagnostic mcpLimitedBuffer
-		command.Stdout, command.Stderr = &output, &diagnostic
-		command.WaitDelay = 2 * time.Second
-		if err := command.Run(); err != nil {
-			failures = append(failures, fmt.Sprintf("could not inspect %s plugin registration: %v; run the agent's plugin list command locally for details", name, err))
-			continue
-		}
-		if output.truncated || diagnostic.truncated {
-			failures = append(failures, fmt.Sprintf("%s plugin inventory exceeded the diagnostic output limit", name))
-			continue
-		}
-		registered, version, err := parseAgentPluginRegistration(name, output.Bytes())
+		registered, version, err := inspectAgentRegistration(ctx, name, executable, args)
 		if err != nil {
 			failures = append(failures, err.Error())
 			continue
@@ -576,6 +566,32 @@ func checkAgentRegistrations(ctx context.Context, requested, expectedVersion str
 		return registrations, errors.New(strings.Join(failures, "\n"))
 	}
 	return registrations, nil
+}
+
+func inspectAgentRegistration(ctx context.Context, name, executable string, args []string) (bool, string, error) {
+	for attempt := 0; ; attempt++ {
+		command := newAgentCLICommand(ctx, executable, args...)
+		var output, diagnostic mcpLimitedBuffer
+		command.Stdout, command.Stderr = &output, &diagnostic
+		command.WaitDelay = 2 * time.Second
+		if err := command.Run(); err != nil {
+			return false, "", fmt.Errorf("could not inspect %s plugin registration: %v; run the agent's plugin list command locally for details", name, err)
+		}
+		if output.truncated || diagnostic.truncated {
+			return false, "", fmt.Errorf("%s plugin inventory exceeded the diagnostic output limit", name)
+		}
+		registered, version, err := parseAgentPluginRegistration(name, output.Bytes())
+		if err != nil || registered || name != "opencode" || attempt >= 5 {
+			return registered, version, err
+		}
+		// OpenCode's server can answer before its plugin inventory is loaded.
+		// Retry read-only discovery only; mutations are never retried here.
+		select {
+		case <-ctx.Done():
+			return false, "", ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // Inventory is a CLI-reported configuration check, not proof of loaded tools.
@@ -631,7 +647,21 @@ func parseAgentPluginRegistration(agent string, output []byte) (bool, string, er
 		var version string
 		for _, line := range strings.Split(string(output), "\n") {
 			fields := strings.Fields(line)
-			if len(fields) != 3 || fields[0] != "mirage" || fields[1] != "enabled" {
+			if len(fields) != 3 || fields[0] != "mirage" {
+				continue
+			}
+			// OpenCode 2.4.3 reports ID VERSION SOURCE, with a Git revision
+			// in VERSION for Git plugins. Older inventories reported enabled.
+			// The requested release is taken from the pinned source tag;
+			// this remains a registration check, not content attestation.
+			revision := fields[1]
+			validRevision := len(revision) >= 7 && len(revision) <= 40
+			for _, ch := range revision {
+				if !strings.ContainsRune("0123456789abcdef", ch) {
+					validRevision = false
+				}
+			}
+			if revision != "enabled" && !validRevision {
 				continue
 			}
 			source := fields[2]

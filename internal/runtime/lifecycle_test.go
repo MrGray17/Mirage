@@ -1772,7 +1772,9 @@ func preparedGitArtifactLifecycle(t *testing.T, now func() time.Time, expires ti
 
 func runLifecycleGit(t *testing.T, root string, args ...string) string {
 	t.Helper()
-	command := exec.Command("git", append([]string{"-C", root}, args...)...)
+	// Background maintenance can create transient lock files after a fixture
+	// commit returns, obscuring the deliberate state change under test.
+	command := exec.Command("git", append([]string{"-c", "maintenance.auto=false", "-c", "gc.auto=0", "-C", root}, args...)...)
 	command.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	output, err := command.CombinedOutput()
 	if err != nil {
