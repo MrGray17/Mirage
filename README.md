@@ -24,20 +24,40 @@ integration functionality. See the [agent integration guide](docs/agent-harnesse
 
 ## Mirage in action
 
-Real terminal captures of the published v1.5.1 Linux amd64 binary, using a
-disposable example project.
+Your agent proposes the code. Mirage lets you review the exact change and
+rejects a saved approval if the project has changed since the preview.
+These are real captures of v1.5.1 running against a disposable sample checkout.
 
-**Check the MCP connection.** `mirage check` exercises the stdio handshake,
-capability discovery and a no-write proposal preview. No coding agent is
-installed in this capture, so plugin registration is explicitly not checked.
+**See exactly what will land.** This sample shipping-rule fix changes `> 50`
+to `>= 50`. The separate operator review shows the actual file diff, resolved
+project and content hashes, then waits for approval. You can cancel without
+changing the file.
 
-![Mirage 1.5.1 integration check passing the MCP handshake, capability discovery, proposal preview and unchanged-workspace checks](docs/screenshots/mcp-check.png)
+![Live Mirage review of a shipping-rule fix, showing the exact greater-than to greater-than-or-equal diff and waiting for approval](docs/screenshots/proposal-review.png)
 
-**Review an exact change before applying it.** The separate terminal review
-shows the resolved project, plan and content hashes, escaped diff, and approval
-prompt. This example was cancelled after capture; the file stayed unchanged.
+**Keep newer work safe from an old approval.** Another file changes after the
+preview. Mirage refuses the saved plan, preserves that newer settings change,
+and leaves the proposed shipping fix unapplied. The fixture uses simulated
+approval to demonstrate this rejection.
 
-![Mirage proposal review showing an exact README diff and waiting for the operator to type apply](docs/screenshots/proposal-review.png)
+![Mirage rejecting a stale approval after settings.json changes, with the newer settings preserved and shipping.py untouched](docs/screenshots/stale-approval-blocked.png)
+
+<details>
+<summary>See cancellation and the no-model integration check</summary>
+
+**Cancel with confidence.** The operator declines the same proposal. A real
+`git diff --exit-code` confirms that the working tree is unchanged.
+
+![Cancelled Mirage proposal followed by Git confirming that nothing was applied](docs/screenshots/cancel-keeps-code.png)
+
+**Check the connection before using your agent.** `mirage check` exercises
+the actual MCP handshake, capability discovery and a no-write preview without
+model credentials. This capture has no coding-agent CLI installed, so plugin
+registration is explicitly not checked.
+
+![Mirage 1.5.1 passing MCP handshake, capabilities and preview checks without a model call](docs/screenshots/mcp-check.png)
+
+</details>
 
 [Capture details and reproduction instructions](docs/screenshots/README.md).
 
