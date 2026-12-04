@@ -8,19 +8,19 @@ This guide uses your existing coding agent and its existing model. It covers the
 - Windows requires WSL2 with an Ubuntu distribution and the matching Mirage backend.
 - macOS currently needs a supported Linux host; there is no native macOS security backend.
 
-The v1.5.1 production target is Linux amd64's cooperative MCP workflow.
+The v1.6.0 production target is Linux amd64's cooperative MCP workflow.
 Windows/WSL2 has real-client test evidence but provisional clean-account
-qualification. See the [release scope and evidence](releases/v1.5.1.md).
+qualification. See the [release scope and evidence](releases/v1.6.0.md).
 
 ## 2. Install Mirage
 
 On Linux or WSL Bash:
 
-    curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.1/scripts/install-plugin.sh | bash
+    curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.6.0/scripts/install-plugin.sh | bash
 
 On Windows PowerShell (WSL2 with Ubuntu required):
 
-    irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.1/scripts/install-plugin.ps1 | iex
+    irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.6.0/scripts/install-plugin.ps1 | iex
 
 The installer downloads checksum-verified binaries and configures detected supported agents. Open a new terminal if needed, restart your coding agent, and check the installed version:
 

@@ -1,7 +1,7 @@
 'use strict';
 const commands = {
-  linux: 'curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.1/scripts/install-plugin.sh | bash',
-  windows: 'irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.1/scripts/install-plugin.ps1 | iex'
+  linux: 'curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.6.0/scripts/install-plugin.sh | bash',
+  windows: 'irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.6.0/scripts/install-plugin.ps1 | iex'
 };
 const command = document.querySelector('#install-command');
 const copyStatus = document.querySelector('#copy-status');
