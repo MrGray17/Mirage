@@ -8,23 +8,28 @@ This guide uses your existing coding agent and its existing model. It covers the
 - Windows requires WSL2 with an Ubuntu distribution and the matching Mirage backend.
 - macOS currently needs a supported Linux host; there is no native macOS security backend.
 
-The v1.5.1 production target is Linux amd64's cooperative MCP workflow.
+The v1.6.0 production target is Linux amd64's cooperative MCP workflow.
 Windows/WSL2 has real-client test evidence but provisional clean-account
-qualification. See the [release scope and evidence](releases/v1.5.1.md).
+qualification. See the [release scope and evidence](releases/v1.6.0.md).
 
 ## 2. Install Mirage
 
 On Linux or WSL Bash:
 
-    curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.1/scripts/install-plugin.sh | bash
+    curl -fsSL https://raw.githubusercontent.com/MrGray17/Mirage/v1.6.0/scripts/install-plugin.sh | bash
 
 On Windows PowerShell (WSL2 with Ubuntu required):
 
-    irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.5.1/scripts/install-plugin.ps1 | iex
+    irm https://raw.githubusercontent.com/MrGray17/Mirage/v1.6.0/scripts/install-plugin.ps1 | iex
 
 The installer downloads checksum-verified binaries and configures detected supported agents. Open a new terminal if needed, restart your coding agent, and check the installed version:
 
     mirage version
+    mirage check
+
+This checks the local MCP preview path without applying changes. Run
+`mirage check --agent auto` for plugin inventory checks, then restart the
+actual client and confirm tool discovery.
 
 For a particular supported harness, or for a manual MCP client configuration, see the agent integration guide.
 
@@ -60,6 +65,9 @@ For stronger process isolation, the separate local Qwen or supported isolated-ag
 2. Confirm that Mirage is installed and that the agent's MCP tool list includes Mirage.
 3. For a manual setup or a fixed project scope, follow the agent integration guide.
 4. Do not work around a preview-only configuration by switching to native write tools; that would bypass the intended review path.
+
+Try the [model-free demo](community/try-mirage.md) first if you prefer synthetic files.
+Share sanitized experiences through the [feedback program](community/beta-testing.md).
 
 Useful references:
 

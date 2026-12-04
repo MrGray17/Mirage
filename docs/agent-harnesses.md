@@ -83,11 +83,11 @@ which downloads Mirage and configures detected coding agents. To use native
 plugin commands after installing the Mirage executable:
 
 ```text
-Codex:      codex plugin marketplace add MrGray17/Mirage --ref v1.5.1
+Codex:      codex plugin marketplace add MrGray17/Mirage --ref v1.6.0
             codex plugin add mirage@mirage-marketplace
-Claude Code: claude plugin marketplace add MrGray17/Mirage
+Claude Code: claude plugin marketplace add MrGray17/Mirage#v1.6.0
              claude plugin install mirage@mirage-marketplace
-OpenCode 2: opencode plugin add 'github:MrGray17/Mirage#v1.5.1::path:integrations/opencode-plugin'
+OpenCode 2: opencode plugin add 'github:MrGray17/Mirage#v1.6.0::path:integrations/opencode-plugin'
 ```
 
 Restart the app and ask it to use Mirage to edit one existing file. In Claude
@@ -97,7 +97,7 @@ OpenCode plugin registers that server through its MCP transform. None of the
 plugins bundles the Mirage executable or chooses a model for the user.
 
 Other shell-capable coding agents can install the portable skill with
-`npx skills add MrGray17/Mirage@v1.5.1 --skill mirage -g` after installing Mirage. It
+`npx skills add MrGray17/Mirage@v1.6.0 --skill mirage -g` after installing Mirage. It
 uses the JSON CLI when the harness has no Mirage MCP connection.
 
 ## Connect another harness
@@ -349,3 +349,17 @@ Native Linux MCP edits propagate request cancellation to the runtime, preserve i
   deliberately has no apply tool. Do not bypass that mode by using native writes.
 - If local Qwen editing is intended, use `mirage doctor` instead; it checks
   the separate runtime and model prerequisites.
+
+## Headless client approval limits
+
+Mirage's exact-preview approval and the host client's permission to invoke a
+write-capable MCP tool are separate decisions. In the tested native Codex CLI
+0.173.0-alpha.4.1, `codex exec` with `approval_policy="never"` refused
+`mirage_apply_proposal` before calling the server. The file remained unchanged.
+A natural-language approval of the diff does not override that client policy.
+Use an interactive client and approve its own tool prompt when requested; do
+not treat a blocked headless apply as a successful integration test. Current
+[Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+documents separate tool-permission controls, whose behavior must be tested on
+the installed client version. This release does not change user-wide approval
+policies or preauthorize every tool.

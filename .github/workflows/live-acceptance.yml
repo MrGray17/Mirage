@@ -2,10 +2,12 @@ name: live-acceptance
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'v16/task-publication', 'v16/integration-candidate']
     paths:
       - '.github/workflows/live-acceptance.yml'
       - 'scripts/test-live.sh'
+      - 'scripts/test_validated_publication.py'
+      - 'scripts/test_task_role_separation.py'
       - 'cmd/mirage/**'
       - 'internal/runtime/**'
       - 'internal/demo/**'

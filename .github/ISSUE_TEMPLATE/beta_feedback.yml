@@ -1,0 +1,57 @@
+name: Beta usability feedback
+description: Share a voluntary synthetic-project onboarding or repeat-use experience.
+title: "[Beta]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use synthetic files only. Do not share private source, prompts, diffs, project names, local paths, credentials, or identifying data. Potential security issues must be reported privately using SECURITY.md.
+  - type: input
+    id: versions
+    attributes:
+      label: Mirage, OS/backend, and coding-agent versions
+      description: Include exact versions and architecture, without local paths.
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Furthest successful step
+      options:
+        - Not installed
+        - Installed
+        - Local MCP check
+        - Plugin registration
+        - Real client preview
+        - Declined preview without mutation
+        - Approved edit with verified bytes
+    validations:
+      required: true
+  - type: input
+    id: minutes
+    attributes:
+      label: Minutes to first real client preview (or failed / not attempted)
+    validations:
+      required: true
+  - type: textarea
+    id: friction
+    attributes:
+      label: What worked, what failed, and what would make you use Mirage again?
+      description: Include only sanitized synthetic reproduction details. Do not disclose security vulnerabilities publicly.
+    validations:
+      required: true
+  - type: dropdown
+    id: returning
+    attributes:
+      label: Used Mirage again within seven days?
+      options:
+        - Not yet assessed
+        - Yes
+        - No
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Public feedback
+      options:
+        - label: I voluntarily submit this sanitized feedback and understand the issue is public.
+          required: true

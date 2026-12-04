@@ -2,7 +2,7 @@
 param(
     [ValidateSet('all', 'codex', 'claude', 'opencode', 'none')]
     [string]$Only = 'all',
-    [string]$Version = '1.5.1',
+    [string]$Version = '1.6.0',
     [string]$Distribution = ''
 )
 
@@ -202,21 +202,21 @@ function Install-MiragePlugin {
             if ($LASTEXITCODE -ne 0) { throw 'Could not install the Codex plugin.' }
         }
         'claude' {
+            # The marketplace must match the selected binary release.
             $installed = (& claude plugin list 2>$null) -join "`n"
             if ($installed.Contains('mirage@mirage-marketplace')) {
-                & claude plugin marketplace update mirage-marketplace
-                if ($LASTEXITCODE -ne 0) { throw 'Could not refresh the Claude marketplace.' }
-                & claude plugin update mirage@mirage-marketplace
-                if ($LASTEXITCODE -ne 0) { throw 'Could not update the Claude plugin.' }
-            } else {
-                $marketplaces = (& claude plugin marketplace list 2>$null) -join "`n"
-                if (-not $marketplaces.Contains('mirage-marketplace')) {
-                    & claude plugin marketplace add MrGray17/Mirage
-                    if ($LASTEXITCODE -ne 0) { throw 'Could not add the Claude marketplace.' }
-                }
-                & claude plugin install mirage@mirage-marketplace
-                if ($LASTEXITCODE -ne 0) { throw 'Could not install the Claude plugin.' }
+                & claude plugin uninstall mirage@mirage-marketplace
+                if ($LASTEXITCODE -ne 0) { throw 'Could not replace the Claude plugin.' }
             }
+            $marketplaces = (& claude plugin marketplace list 2>$null) -join "`n"
+            if ($marketplaces.Contains('mirage-marketplace')) {
+                & claude plugin marketplace remove mirage-marketplace
+                if ($LASTEXITCODE -ne 0) { throw 'Could not refresh the Claude marketplace.' }
+            }
+            & claude plugin marketplace add "MrGray17/Mirage#v$Version"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not add the Claude marketplace.' }
+            & claude plugin install mirage@mirage-marketplace
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install the Claude plugin.' }
         }
         'opencode' {
             $targetPlugin = "github:MrGray17/Mirage#v${Version}::path:integrations/opencode-plugin"
