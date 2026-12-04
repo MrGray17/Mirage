@@ -143,15 +143,16 @@ install_harness() {
       codex plugin add mirage@mirage-marketplace || return 1
       ;;
     claude)
+      # Pin the marketplace too: updating its default branch can install a
+      # different release than the binary selected by MIRAGE_VERSION.
       if claude plugin list 2>/dev/null | grep -Fq 'mirage@mirage-marketplace'; then
-        claude plugin marketplace update mirage-marketplace || return 1
-        claude plugin update mirage@mirage-marketplace || return 1
-      else
-        if ! claude plugin marketplace list 2>/dev/null | grep -Fq 'mirage-marketplace'; then
-          claude plugin marketplace add MrGray17/Mirage || return 1
-        fi
-        claude plugin install mirage@mirage-marketplace || return 1
+        claude plugin uninstall mirage@mirage-marketplace || return 1
       fi
+      if claude plugin marketplace list 2>/dev/null | grep -Fq 'mirage-marketplace'; then
+        claude plugin marketplace remove mirage-marketplace || return 1
+      fi
+      claude plugin marketplace add "MrGray17/Mirage#v$version" || return 1
+      claude plugin install mirage@mirage-marketplace || return 1
       ;;
     opencode)
       target_plugin="github:MrGray17/Mirage#v${version}::path:integrations/opencode-plugin"

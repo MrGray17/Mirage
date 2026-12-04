@@ -65,3 +65,10 @@ live rootless acceptance of this combined workflow remain mandatory before
 relying on it. No hostile host-writer resistance is claimed.
 
 See [registered task lifecycle](task-lifecycle.md) for status and abort.
+
+Reserve `refs/heads/mirage/*` exclusively for the executor. Another host writer
+must not modify that namespace concurrently. Git may replace a dangling target
+symbolic ref inserted after the final absence check with the exact authorized
+direct ref; this does not redirect publication to the symbolic ref's target.
+Mirage does not protect this namespace against concurrent hostile host writers.
+See the [independent beta review](reviews/v1.6-beta-adversarial-authorization.md).
