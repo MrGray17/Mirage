@@ -105,7 +105,9 @@ jobs:
         shell: bash
         run: |
           args=(--verify-tag)
-          if [[ "$GITHUB_REF_NAME" == "v1.5.1" ]]; then
+          if [[ "$GITHUB_REF_NAME" == "v1.6.0-beta.1" ]]; then
+            args+=(--notes-file docs/releases/v1.6.0-beta.1.md)
+          elif [[ "$GITHUB_REF_NAME" == "v1.5.1" ]]; then
             args+=(--notes-file docs/releases/v1.5.1.md)
           elif [[ "$GITHUB_REF_NAME" == "v1.5.0" ]]; then
             args+=(--notes-file docs/releases/v1.5.0.md)
@@ -133,6 +135,6 @@ jobs:
             args+=(--generate-notes)
           fi
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            args+=(--prerelease)
+            args+=(--prerelease --latest=false)
           fi
           gh release create "$GITHUB_REF_NAME" dist/* "${args[@]}"
