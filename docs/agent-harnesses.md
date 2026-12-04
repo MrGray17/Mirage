@@ -349,3 +349,17 @@ Native Linux MCP edits propagate request cancellation to the runtime, preserve i
   deliberately has no apply tool. Do not bypass that mode by using native writes.
 - If local Qwen editing is intended, use `mirage doctor` instead; it checks
   the separate runtime and model prerequisites.
+
+## Headless client approval limits
+
+Mirage's exact-preview approval and the host client's permission to invoke a
+write-capable MCP tool are separate decisions. In the tested native Codex CLI
+0.173.0-alpha.4.1, `codex exec` with `approval_policy="never"` refused
+`mirage_apply_proposal` before calling the server. The file remained unchanged.
+A natural-language approval of the diff does not override that client policy.
+Use an interactive client and approve its own tool prompt when requested; do
+not treat a blocked headless apply as a successful integration test. Current
+[Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+documents separate tool-permission controls, whose behavior must be tested on
+the installed client version. This release does not change user-wide approval
+policies or preauthorize every tool.
