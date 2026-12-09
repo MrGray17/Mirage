@@ -15,8 +15,8 @@ document.querySelectorAll('[data-os]').forEach(button => button.addEventListener
   command.textContent = commands[os];
   document.querySelector('#shell-label').textContent = os === 'linux' ? 'BASH' : 'POWERSHELL';
   document.querySelector('#os-note').textContent = os === 'linux'
-    ? 'Linux amd64 is the production target. Use this command inside WSL when your coding agent also runs inside WSL.'
-    : 'For Windows desktop agents. Requires PowerShell, WSL2 and Ubuntu. Installation on a fresh Windows account has not yet been fully verified.';
+    ? 'Stable v1.6.0 supports the cooperative MCP workflow on Linux amd64. Use this command inside WSL when your coding agent also runs there.'
+    : 'For Windows desktop agents using the Linux WSL backend. Requires PowerShell, WSL2 and Ubuntu. Native Windows backend and clean-account installation are not qualified.';
   copyStatus.textContent = '';
 }));
 document.querySelector('#copy-command').addEventListener('click', async () => {
